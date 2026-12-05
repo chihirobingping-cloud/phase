@@ -1,15 +1,16 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
  * The Input Manager Boot Event.
- * 
+ *
  * This internal event is dispatched by the Input Manager when it boots.
  *
  * @event Phaser.Input.Events#MANAGER_BOOT
+ * @type {string}
  * @since 3.0.0
  */
 module.exports = 'boot';

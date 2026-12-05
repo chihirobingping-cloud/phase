@@ -1,10 +1,10 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-require('./polyfills');
+require('./polyfills/requestVideoFrame');
 
 var CONST = require('./const');
 var Extend = require('./utils/object/Extend');
@@ -17,6 +17,7 @@ var Phaser = {
 
     Actions: require('./actions'),
     Animations: require('./animations'),
+    BlendModes: require('./renderer/BlendModes'),
     Cache: require('./cache'),
     Cameras: require('./cameras'),
     Core: require('./core'),
@@ -27,6 +28,7 @@ var Phaser = {
     Display: require('./display'),
     DOM: require('./dom'),
     Events: require('./events'),
+    FX: require('./fx'),
     Game: require('./core/Game'),
     GameObjects: require('./gameobjects'),
     Geom: require('./geom'),
@@ -37,6 +39,7 @@ var Phaser = {
     Plugins: require('./plugins'),
     Renderer: require('./renderer'),
     Scale: require('./scale'),
+    ScaleModes: require('./renderer/ScaleModes'),
     Scene: require('./scene/Scene'),
     Scenes: require('./scene'),
     Structs: require('./structs'),
@@ -48,7 +51,7 @@ var Phaser = {
 
 };
 
-//  Merge in the optional plugins
+//  Merge in the optional plugins and WebGL only features
 
 if (typeof FEATURE_SOUND)
 {
@@ -71,6 +74,13 @@ if (typeof PLUGIN_FBINSTANT)
 //   Merge in the consts
 
 Phaser = Extend(false, Phaser, CONST);
+
+/**
+ * The root types namespace.
+ *
+ * @namespace Phaser.Types
+ * @since 3.17.0
+ */
 
 //  Export it
 

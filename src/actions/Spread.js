@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -32,8 +32,22 @@
 var Spread = function (items, property, min, max, inc)
 {
     if (inc === undefined) { inc = false; }
+    if (items.length === 0) { return items; }
+    if (items.length === 1) // if only one item put it at the center
+    {
+        if (inc)
+        {
+            items[0][property] += (max + min) / 2;
+        }
+        else
+        {
+            items[0][property] = (max + min) / 2;
+        }
 
-    var step = Math.abs(max - min) / items.length;
+        return items;
+    }
+
+    var step = Math.abs(max - min) / (items.length - 1);
     var i;
 
     if (inc)

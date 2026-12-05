@@ -1,14 +1,13 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
  * Phaser Blend Modes.
- * 
+ *
  * @namespace Phaser.BlendModes
- * @memberof Phaser
  * @since 3.0.0
  */
 
@@ -16,9 +15,9 @@ module.exports = {
 
     /**
      * Skips the Blend Mode check in the renderer.
-     * 
+     *
      * @name Phaser.BlendModes.SKIP_CHECK
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -27,9 +26,9 @@ module.exports = {
     /**
      * Normal blend mode. For Canvas and WebGL.
      * This is the default setting and draws new shapes on top of the existing canvas content.
-     * 
+     *
      * @name Phaser.BlendModes.NORMAL
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -38,9 +37,9 @@ module.exports = {
     /**
      * Add blend mode. For Canvas and WebGL.
      * Where both shapes overlap the color is determined by adding color values.
-     * 
+     *
      * @name Phaser.BlendModes.ADD
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -49,9 +48,9 @@ module.exports = {
     /**
      * Multiply blend mode. For Canvas and WebGL.
      * The pixels are of the top layer are multiplied with the corresponding pixel of the bottom layer. A darker picture is the result.
-     * 
+     *
      * @name Phaser.BlendModes.MULTIPLY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -60,9 +59,9 @@ module.exports = {
     /**
      * Screen blend mode. For Canvas and WebGL.
      * The pixels are inverted, multiplied, and inverted again. A lighter picture is the result (opposite of multiply)
-     * 
+     *
      * @name Phaser.BlendModes.SCREEN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -71,9 +70,9 @@ module.exports = {
     /**
      * Overlay blend mode. For Canvas only.
      * A combination of multiply and screen. Dark parts on the base layer become darker, and light parts become lighter.
-     * 
+     *
      * @name Phaser.BlendModes.OVERLAY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -82,9 +81,9 @@ module.exports = {
     /**
      * Darken blend mode. For Canvas only.
      * Retains the darkest pixels of both layers.
-     * 
+     *
      * @name Phaser.BlendModes.DARKEN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -93,9 +92,9 @@ module.exports = {
     /**
      * Lighten blend mode. For Canvas only.
      * Retains the lightest pixels of both layers.
-     * 
+     *
      * @name Phaser.BlendModes.LIGHTEN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -104,9 +103,9 @@ module.exports = {
     /**
      * Color Dodge blend mode. For Canvas only.
      * Divides the bottom layer by the inverted top layer.
-     * 
+     *
      * @name Phaser.BlendModes.COLOR_DODGE
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -115,9 +114,9 @@ module.exports = {
     /**
      * Color Burn blend mode. For Canvas only.
      * Divides the inverted bottom layer by the top layer, and then inverts the result.
-     * 
+     *
      * @name Phaser.BlendModes.COLOR_BURN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -126,9 +125,9 @@ module.exports = {
     /**
      * Hard Light blend mode. For Canvas only.
      * A combination of multiply and screen like overlay, but with top and bottom layer swapped.
-     * 
+     *
      * @name Phaser.BlendModes.HARD_LIGHT
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -137,9 +136,9 @@ module.exports = {
     /**
      * Soft Light blend mode. For Canvas only.
      * A softer version of hard-light. Pure black or white does not result in pure black or white.
-     * 
+     *
      * @name Phaser.BlendModes.SOFT_LIGHT
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -148,9 +147,9 @@ module.exports = {
     /**
      * Difference blend mode. For Canvas only.
      * Subtracts the bottom layer from the top layer or the other way round to always get a positive value.
-     * 
+     *
      * @name Phaser.BlendModes.DIFFERENCE
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -159,9 +158,9 @@ module.exports = {
     /**
      * Exclusion blend mode. For Canvas only.
      * Like difference, but with lower contrast.
-     * 
+     *
      * @name Phaser.BlendModes.EXCLUSION
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -170,9 +169,9 @@ module.exports = {
     /**
      * Hue blend mode. For Canvas only.
      * Preserves the luma and chroma of the bottom layer, while adopting the hue of the top layer.
-     * 
+     *
      * @name Phaser.BlendModes.HUE
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -181,9 +180,9 @@ module.exports = {
     /**
      * Saturation blend mode. For Canvas only.
      * Preserves the luma and hue of the bottom layer, while adopting the chroma of the top layer.
-     * 
+     *
      * @name Phaser.BlendModes.SATURATION
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -192,9 +191,9 @@ module.exports = {
     /**
      * Color blend mode. For Canvas only.
      * Preserves the luma of the bottom layer, while adopting the hue and chroma of the top layer.
-     * 
+     *
      * @name Phaser.BlendModes.COLOR
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -203,9 +202,9 @@ module.exports = {
     /**
      * Luminosity blend mode. For Canvas only.
      * Preserves the hue and chroma of the bottom layer, while adopting the luma of the top layer.
-     * 
+     *
      * @name Phaser.BlendModes.LUMINOSITY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -213,9 +212,9 @@ module.exports = {
 
     /**
      * Alpha erase blend mode. For Canvas and WebGL.
-     * 
+     *
      * @name Phaser.BlendModes.ERASE
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -224,9 +223,9 @@ module.exports = {
     /**
      * Source-in blend mode. For Canvas only.
      * The new shape is drawn only where both the new shape and the destination canvas overlap. Everything else is made transparent.
-     * 
+     *
      * @name Phaser.BlendModes.SOURCE_IN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -235,9 +234,9 @@ module.exports = {
     /**
      * Source-out blend mode. For Canvas only.
      * The new shape is drawn where it doesn't overlap the existing canvas content.
-     * 
+     *
      * @name Phaser.BlendModes.SOURCE_OUT
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -246,9 +245,9 @@ module.exports = {
     /**
      * Source-out blend mode. For Canvas only.
      * The new shape is only drawn where it overlaps the existing canvas content.
-     * 
+     *
      * @name Phaser.BlendModes.SOURCE_ATOP
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -257,9 +256,9 @@ module.exports = {
     /**
      * Destination-over blend mode. For Canvas only.
      * New shapes are drawn behind the existing canvas content.
-     * 
+     *
      * @name Phaser.BlendModes.DESTINATION_OVER
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -268,9 +267,9 @@ module.exports = {
     /**
      * Destination-in blend mode. For Canvas only.
      * The existing canvas content is kept where both the new shape and existing canvas content overlap. Everything else is made transparent.
-     * 
+     *
      * @name Phaser.BlendModes.DESTINATION_IN
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -279,9 +278,9 @@ module.exports = {
     /**
      * Destination-out blend mode. For Canvas only.
      * The existing content is kept where it doesn't overlap the new shape.
-     * 
+     *
      * @name Phaser.BlendModes.DESTINATION_OUT
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -290,9 +289,9 @@ module.exports = {
     /**
      * Destination-out blend mode. For Canvas only.
      * The existing canvas is only kept where it overlaps the new shape. The new shape is drawn behind the canvas content.
-     * 
+     *
      * @name Phaser.BlendModes.DESTINATION_ATOP
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -301,9 +300,9 @@ module.exports = {
     /**
      * Lighten blend mode. For Canvas only.
      * Where both shapes overlap the color is determined by adding color values.
-     * 
+     *
      * @name Phaser.BlendModes.LIGHTER
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -312,9 +311,9 @@ module.exports = {
     /**
      * Copy blend mode. For Canvas only.
      * Only the new shape is shown.
-     * 
+     *
      * @name Phaser.BlendModes.COPY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -323,9 +322,9 @@ module.exports = {
     /**
      * Xor blend mode. For Canvas only.
      * Shapes are made transparent where both overlap and drawn normal everywhere else.
-     * 
+     *
      * @name Phaser.BlendModes.XOR
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */

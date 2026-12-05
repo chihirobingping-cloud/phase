@@ -1,11 +1,12 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-var renderWebGL = require('../../../utils/NOOP');
-var renderCanvas = require('../../../utils/NOOP');
+var NOOP = require('../../../utils/NOOP');
+var renderWebGL = NOOP;
+var renderCanvas = NOOP;
 
 if (typeof WEBGL_RENDERER)
 {

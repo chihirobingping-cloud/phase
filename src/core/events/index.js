@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -12,6 +12,7 @@ module.exports = {
 
     BLUR: require('./BLUR_EVENT'),
     BOOT: require('./BOOT_EVENT'),
+    CONTEXT_LOST: require('./CONTEXT_LOST_EVENT'),
     DESTROY: require('./DESTROY_EVENT'),
     FOCUS: require('./FOCUS_EVENT'),
     HIDDEN: require('./HIDDEN_EVENT'),
@@ -23,6 +24,7 @@ module.exports = {
     READY: require('./READY_EVENT'),
     RESUME: require('./RESUME_EVENT'),
     STEP: require('./STEP_EVENT'),
+    SYSTEM_READY: require('./SYSTEM_READY_EVENT'),
     VISIBLE: require('./VISIBLE_EVENT')
 
 };

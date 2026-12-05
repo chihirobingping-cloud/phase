@@ -1,23 +1,27 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
+var AngleBetweenPoints = require('../../math/angle/BetweenPoints');
 var Body = require('./Body');
 var Clamp = require('../../math/Clamp');
 var Class = require('../../utils/Class');
 var Collider = require('./Collider');
 var CONST = require('./const');
 var DistanceBetween = require('../../math/distance/DistanceBetween');
+var DistanceBetweenPoints = require('../../math/distance/DistanceBetweenPoints');
 var EventEmitter = require('eventemitter3');
 var Events = require('./events');
 var FuzzyEqual = require('../../math/fuzzy/Equal');
 var FuzzyGreaterThan = require('../../math/fuzzy/GreaterThan');
 var FuzzyLessThan = require('../../math/fuzzy/LessThan');
-var GetOverlap = require('./GetOverlap');
+var GetOverlapX = require('./GetOverlapX');
+var GetOverlapY = require('./GetOverlapY');
+var GetTilesWithinWorldXY = require('../../tilemaps/components/GetTilesWithinWorldXY');
 var GetValue = require('../../utils/object/GetValue');
-var IntersectsRect = require('./IntersectsRect');
+var MATH_CONST = require('../../math/const');
 var ProcessQueue = require('../../structs/ProcessQueue');
 var ProcessTileCallbacks = require('./tilemap/ProcessTileCallbacks');
 var Rectangle = require('../../geom/rectangle/Rectangle');
@@ -47,7 +51,7 @@ var Wrap = require('../../math/Wrap');
  * @since 3.0.0
  *
  * @param {Phaser.Scene} scene - The Scene to which this World instance belongs.
- * @param {Phaser.Physics.Arcade.Types.ArcadeWorldConfig} config - An Arcade Physics Configuration object.
+ * @param {Phaser.Types.Physics.Arcade.ArcadeWorldConfig} config - An Arcade Physics Configuration object.
  */
 var World = new Class({
 
@@ -131,7 +135,7 @@ var World = new Class({
          * The boundary edges that Bodies can collide with.
          *
          * @name Phaser.Physics.Arcade.World#checkCollision
-         * @type {Phaser.Physics.Arcade.Types.CheckCollisionObject}
+         * @type {Phaser.Types.Physics.Arcade.CheckCollisionObject}
          * @since 3.0.0
          */
         this.checkCollision = {
@@ -155,6 +159,17 @@ var World = new Class({
         this.fps = GetValue(config, 'fps', 60);
 
         /**
+         * Should Physics use a fixed update time-step (true) or sync to the render fps (false)?.
+         * False value of this property disables fps and timeScale properties.
+         *
+         * @name Phaser.Physics.Arcade.World#fixedStep
+         * @type {boolean}
+         * @default true
+         * @since 3.23.0
+         */
+        this.fixedStep = GetValue(config, 'fixedStep', true);
+
+        /**
          * The amount of elapsed ms since the last frame.
          *
          * @name Phaser.Physics.Arcade.World#_elapsed
@@ -173,16 +188,6 @@ var World = new Class({
          * @since 3.10.0
          */
         this._frameTime = 1 / this.fps;
-
-        /**
-         * Internal frame counter.
-         *
-         * @name Phaser.Physics.Arcade.World#_frame
-         * @private
-         * @type {number}
-         * @since 3.17.0
-         */
-        this._frame = 0;
 
         /**
          * Internal frame time ms value.
@@ -298,20 +303,16 @@ var World = new Class({
          * Default debug display settings for new Bodies.
          *
          * @name Phaser.Physics.Arcade.World#defaults
-         * @type {Phaser.Physics.Arcade.Types.ArcadeWorldDefaults}
+         * @type {Phaser.Types.Physics.Arcade.ArcadeWorldDefaults}
          * @since 3.0.0
          */
         this.defaults = {
             debugShowBody: GetValue(config, 'debugShowBody', true),
-            debugShowBlocked: GetValue(config, 'debugShowBlocked', true),
             debugShowStaticBody: GetValue(config, 'debugShowStaticBody', true),
             debugShowVelocity: GetValue(config, 'debugShowVelocity', true),
             bodyDebugColor: GetValue(config, 'debugBodyColor', 0xff00ff),
             staticBodyDebugColor: GetValue(config, 'debugStaticBodyColor', 0x0000ff),
-            velocityDebugColor: GetValue(config, 'debugVelocityColor', 0x00ff00),
-            sleepDebugColor: GetValue(config, 'debugSleepColor', 0x636363),
-            blockedDebugColor: GetValue(config, 'debugBlockedColor', 0x00bff3),
-            worldBlockedDebugColor: GetValue(config, 'debugWorldBlockedColor', 0xec008c)
+            velocityDebugColor: GetValue(config, 'debugVelocityColor', 0x00ff00)
         };
 
         /**
@@ -322,14 +323,14 @@ var World = new Class({
          * to allow more items per node and less node division.
          *
          * @name Phaser.Physics.Arcade.World#maxEntries
-         * @type {integer}
+         * @type {number}
          * @default 16
          * @since 3.0.0
          */
         this.maxEntries = GetValue(config, 'maxEntries', 16);
 
         /**
-         * Should this Arcade Physics World use an RTree for Dynamic and Static Physics bodies?
+         * Should this Arcade Physics World use an RTree for Dynamic bodies?
          *
          * An RTree is a fast way of spatially sorting of all the bodies in the world.
          * However, at certain limits, the cost of clearing and inserting the bodies into the
@@ -337,7 +338,7 @@ var World = new Class({
          *
          * If you have a large number of dynamic bodies in your world then it may be best to
          * disable the use of the RTree by setting this property to `false` in the physics config.
-         * 
+         *
          * The number it can cope with depends on browser and device, but a conservative estimate
          * of around 5,000 bodies should be considered the max before disabling it.
          *
@@ -374,7 +375,7 @@ var World = new Class({
          * Recycled input for tree searches.
          *
          * @name Phaser.Physics.Arcade.World#treeMinMax
-         * @type {Phaser.Physics.Arcade.Types.ArcadeWorldTreeMinMax}
+         * @type {Phaser.Types.Physics.Arcade.ArcadeWorldTreeMinMax}
          * @since 3.0.0
          */
         this.treeMinMax = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -398,6 +399,15 @@ var World = new Class({
          * @since 3.12.0
          */
         this._tempMatrix2 = new TransformMatrix();
+
+        /**
+         * The Filtering Options passed to `GetTilesWithinWorldXY` as part of the `collideSpriteVsTilemapLayer` check.
+         *
+         * @name Phaser.Physics.Arcade.World#tileFilterOptions
+         * @type {Phaser.Types.Tilemaps.FilteringOptions}
+         * @since 3.60.0
+         */
+        this.tileFilterOptions = { isColliding: true, isNotEmpty: true, hasInterestingFace: true };
 
         if (this.drawDebug)
         {
@@ -432,7 +442,7 @@ var World = new Class({
      * @since 3.0.0
      *
      * @param {(Phaser.GameObjects.GameObject|Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group|Phaser.GameObjects.Group[])} object - The object, or objects, on which to create the bodies.
-     * @param {integer} [bodyType] - The type of Body to create. Either `DYNAMIC_BODY` or `STATIC_BODY`.
+     * @param {number} [bodyType] - The type of Body to create. Either `DYNAMIC_BODY` or `STATIC_BODY`.
      */
     enable: function (object, bodyType)
     {
@@ -499,7 +509,7 @@ var World = new Class({
      * @since 3.0.0
      *
      * @param {Phaser.GameObjects.GameObject} object - The Game Object on which to create the body.
-     * @param {integer} [bodyType] - The type of Body to create. Either `DYNAMIC_BODY` or `STATIC_BODY`.
+     * @param {number} [bodyType] - The type of Body to create. Either `DYNAMIC_BODY` or `STATIC_BODY`.
      *
      * @return {Phaser.GameObjects.GameObject} The Game Object on which the body was created.
      */
@@ -507,19 +517,22 @@ var World = new Class({
     {
         if (bodyType === undefined) { bodyType = CONST.DYNAMIC_BODY; }
 
-        if (!object.body)
+        if (object.hasTransformComponent)
         {
-            if (bodyType === CONST.DYNAMIC_BODY)
+            if (!object.body)
             {
-                object.body = new Body(this, object);
+                if (bodyType === CONST.DYNAMIC_BODY)
+                {
+                    object.body = new Body(this, object);
+                }
+                else if (bodyType === CONST.STATIC_BODY)
+                {
+                    object.body = new StaticBody(this, object);
+                }
             }
-            else if (bodyType === CONST.STATIC_BODY)
-            {
-                object.body = new StaticBody(this, object);
-            }
-        }
 
-        this.add(object.body);
+            this.add(object.body);
+        }
 
         return object;
     },
@@ -800,10 +813,10 @@ var World = new Class({
      * @since 3.0.0
      * @see Phaser.Physics.Arcade.World#collide
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object to check for collision.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object2 - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
      * @param {*} [callbackContext] - The scope in which to call the callbacks.
      *
      * @return {Phaser.Physics.Arcade.Collider} The Collider that was created.
@@ -835,10 +848,10 @@ var World = new Class({
      * @method Phaser.Physics.Arcade.World#addOverlap
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object to check for overlap.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object2 - The second object to check for overlap.
-     * @param {ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects overlap.
-     * @param {ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects overlap. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object to check for overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects overlap. Must return a boolean.
      * @param {*} [callbackContext] - The scope in which to call the callbacks.
      *
      * @return {Phaser.Physics.Arcade.Collider} The Collider that was created.
@@ -895,7 +908,7 @@ var World = new Class({
      * @method Phaser.Physics.Arcade.World#setFPS
      * @since 3.10.0
      *
-     * @param {integer} framerate - The frame rate to advance the simulation at.
+     * @param {number} framerate - The frame rate to advance the simulation at.
      *
      * @return {this} This World object.
      */
@@ -914,7 +927,7 @@ var World = new Class({
      * This is called automatically by your Scene and does not need to be invoked directly.
      *
      * @method Phaser.Physics.Arcade.World#update
-     * @protected
+     * @fires Phaser.Physics.Arcade.Events#WORLD_STEP
      * @since 3.0.0
      *
      * @param {number} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
@@ -927,46 +940,79 @@ var World = new Class({
             return;
         }
 
+        var i;
+        var fixedDelta = this._frameTime;
+        var msPerFrame = this._frameTimeMS * this.timeScale;
+
+        this._elapsed += delta;
+
         //  Update all active bodies
         var body;
         var bodies = this.bodies.entries;
 
-        for (var i = 0; i < bodies.length; i++)
+        //  Will a step happen this frame?
+        var willStep = (this._elapsed >= msPerFrame);
+
+        if (!this.fixedStep)
+        {
+            fixedDelta = delta * 0.001;
+            willStep = true;
+            this._elapsed = 0;
+        }
+
+        for (i = 0; i < bodies.length; i++)
         {
             body = bodies[i];
 
             if (body.enable)
             {
-                body.preUpdate();
+                body.preUpdate(willStep, fixedDelta);
             }
         }
 
-        var stepsThisFrame = 1;
-        var fixedDelta = this._frameTime;
-        var msPerFrame = this._frameTimeMS * this.timeScale;
+        //  We know that a step will happen this frame, so let's bundle it all together to save branching and iteration costs
+        if (willStep)
+        {
+            this._elapsed -= msPerFrame;
+            this.stepsLastFrame = 1;
 
-        this._elapsed += delta - msPerFrame;
+            //  Optionally populate our dynamic collision tree
+            if (this.useTree)
+            {
+                this.tree.clear();
+                this.tree.load(bodies);
+            }
 
-        //  Always step once, no matter what
-        this.step(fixedDelta);
+            //  Process any colliders
+            var colliders = this.colliders.update();
 
-        //  Additional steps based on remaining time
+            for (i = 0; i < colliders.length; i++)
+            {
+                var collider = colliders[i];
+
+                if (collider.active)
+                {
+                    collider.update();
+                }
+            }
+
+            this.emit(Events.WORLD_STEP, fixedDelta);
+        }
+
+        //  Process any additional steps this frame
         while (this._elapsed >= msPerFrame)
         {
             this._elapsed -= msPerFrame;
 
-            stepsThisFrame++;
-
             this.step(fixedDelta);
         }
-
-        this.stepsLastFrame = stepsThisFrame;
     },
 
     /**
      * Advances the simulation by a time increment.
      *
      * @method Phaser.Physics.Arcade.World#step
+     * @fires Phaser.Physics.Arcade.Events#WORLD_STEP
      * @since 3.10.0
      *
      * @param {number} delta - The delta time amount, in seconds, by which to advance the simulation.
@@ -1008,6 +1054,24 @@ var World = new Class({
                 collider.update();
             }
         }
+
+        this.emit(Events.WORLD_STEP, delta);
+
+        this.stepsLastFrame++;
+    },
+
+    /**
+     * Advances the simulation by a single step.
+     *
+     * @method Phaser.Physics.Arcade.World#singleStep
+     * @fires Phaser.Physics.Arcade.Events#WORLD_STEP
+     * @since 3.70.0
+     */
+    singleStep: function ()
+    {
+        this.update(0, this._frameTimeMS);
+
+        this.postUpdate();
     },
 
     /**
@@ -1026,12 +1090,15 @@ var World = new Class({
         var dynamic = this.bodies;
         var staticBodies = this.staticBodies;
 
-        if (!this.isPaused)
+        //  We don't need to postUpdate if there wasn't a step this frame
+        if (this.stepsLastFrame)
         {
+            this.stepsLastFrame = 0;
+
             for (i = 0; i < len; i++)
             {
                 body = bodies[i];
-    
+
                 if (body.enable)
                 {
                     body.postUpdate();
@@ -1100,8 +1167,6 @@ var World = new Class({
 
             pending.clear();
         }
-
-        this._frame++;
     },
 
     /**
@@ -1180,14 +1245,12 @@ var World = new Class({
      */
     computeVelocity: function (body, delta)
     {
-        var velocity = body.velocity;
-
-        var velocityX = velocity.x;
+        var velocityX = body.velocity.x;
         var accelerationX = body.acceleration.x;
         var dragX = body.drag.x;
         var maxX = body.maxVelocity.x;
 
-        var velocityY = velocity.y;
+        var velocityY = body.velocity.y;
         var accelerationY = body.acceleration.y;
         var dragY = body.drag.y;
         var maxY = body.maxVelocity.y;
@@ -1199,30 +1262,8 @@ var World = new Class({
 
         if (body.allowGravity)
         {
-            var gravityX = (this.gravity.x + body.gravity.x) * delta;
-            var gravityY = (this.gravity.y + body.gravity.y) * delta;
-
-            velocityX += gravityX;
-            velocityY += gravityY;
-
-            body._gx = gravityX;
-            body._gy = gravityY;
-
-            if (velocityX === gravityX)
-            {
-                if ((gravityX < 0 && body.isBlockedLeft()) || (gravityX > 0 && body.isBlockedRight()))
-                {
-                    velocityX = 0;
-                }
-            }
-
-            if (velocityY === gravityY)
-            {
-                if ((gravityY < 0 && body.isBlockedUp()) || (gravityY > 0 && body.isBlockedDown()))
-                {
-                    velocityY = 0;
-                }
-            }
+            velocityX += (this.gravity.x + body.gravity.x) * delta;
+            velocityY += (this.gravity.y + body.gravity.y) * delta;
         }
 
         if (accelerationX)
@@ -1234,7 +1275,11 @@ var World = new Class({
             if (useDamping)
             {
                 //  Damping based deceleration
+                dragX = Math.pow(dragX, delta);
+
                 velocityX *= dragX;
+
+                speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
 
                 if (FuzzyEqual(speed, 0, 0.001))
                 {
@@ -1270,7 +1315,11 @@ var World = new Class({
             if (useDamping)
             {
                 //  Damping based deceleration
+                dragY = Math.pow(dragY, delta);
+
                 velocityY *= dragY;
+
+                speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
 
                 if (FuzzyEqual(speed, 0, 0.001))
                 {
@@ -1297,13 +1346,18 @@ var World = new Class({
             }
         }
 
-        velocity.x = Clamp(velocityX, -maxX, maxX);
-        velocity.y = Clamp(velocityY, -maxY, maxY);
+        velocityX = Clamp(velocityX, -maxX, maxX);
+        velocityY = Clamp(velocityY, -maxY, maxY);
 
-        if (maxSpeed > -1 && velocity.length() > maxSpeed)
+        body.velocity.set(velocityX, velocityY);
+
+        if (maxSpeed > -1 && body.velocity.length() > maxSpeed)
         {
-            velocity.normalize().scale(maxSpeed);
+            body.velocity.normalize().scale(maxSpeed);
+            speed = maxSpeed;
         }
+
+        body.speed = speed;
     },
 
     /**
@@ -1316,7 +1370,7 @@ var World = new Class({
      *
      * @param {Phaser.Physics.Arcade.Body} body1 - The first Body to be separated.
      * @param {Phaser.Physics.Arcade.Body} body2 - The second Body to be separated.
-     * @param {ArcadePhysicsCallback} [processCallback] - The process callback.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - The process callback.
      * @param {*} [callbackContext] - The context in which to invoke the callback.
      * @param {boolean} [overlapOnly] - If this a collide or overlap check?
      *
@@ -1324,6 +1378,12 @@ var World = new Class({
      */
     separate: function (body1, body2, processCallback, callbackContext, overlapOnly)
     {
+        var overlapX;
+        var overlapY;
+
+        var result = false;
+        var runSeparation = true;
+
         if (
             !body1.enable ||
             !body2.enable ||
@@ -1331,88 +1391,88 @@ var World = new Class({
             body2.checkCollision.none ||
             !this.intersects(body1, body2))
         {
-            return false;
+            return result;
         }
 
         //  They overlap. Is there a custom process callback? If it returns true then we can carry on, otherwise we should abort.
-        if (processCallback)
+        if (processCallback && processCallback.call(callbackContext, (body1.gameObject || body1), (body2.gameObject || body2)) === false)
         {
-            var gameObject1 = (body1.isBody) ? body1 : body1.gameObject;
-            var gameObject2 = (body2.isBody) ? body2 : body2.gameObject;
-
-            if (!processCallback.call(callbackContext, gameObject1, gameObject2))
-            {
-                return false;
-            }
+            return result;
         }
 
-        //  Circle vs. Circle quick bail out
-        if (body1.isCircle && body2.isCircle)
+        //  Circle vs. Circle, or Circle vs. Rect
+        if (body1.isCircle || body2.isCircle)
         {
-            return this.separateCircle(body1, body2, overlapOnly);
-        }
+            var circleResults = this.separateCircle(body1, body2, overlapOnly);
 
-        // We define the behavior of bodies in a collision circle and rectangle
-        // If a collision occurs in the corner points of the rectangle, the body behave like circles
-
-        //  Either body1 or body2 is a circle
-        if (body1.isCircle !== body2.isCircle)
-        {
-            var bodyRect = (body1.isCircle) ? body2 : body1;
-            var bodyCircle = (body1.isCircle) ? body1 : body2;
-
-            var rect = {
-                x: bodyRect.x,
-                y: bodyRect.y,
-                right: bodyRect.right,
-                bottom: bodyRect.bottom
-            };
-
-            var circle = bodyCircle.center;
-
-            if (circle.y < rect.y || circle.y > rect.bottom)
+            if (circleResults.result)
             {
-                if (circle.x < rect.x || circle.x > rect.right)
-                {
-                    return this.separateCircle(body1, body2, overlapOnly);
-                }
-            }
-        }
-
-        var collisionInfo = GetOverlap(body1, body2, overlapOnly, this.OVERLAP_BIAS);
-
-        if (collisionInfo.intersects)
-        {
-            if (collisionInfo.forceX)
-            {
-                SeparateX(collisionInfo);
+                //  We got a satisfactory result from the separateCircle method
+                result = true;
+                runSeparation = false;
             }
             else
             {
-                SeparateY(collisionInfo);
+                //  Further processing required
+                overlapX = circleResults.x;
+                overlapY = circleResults.y;
+                runSeparation = true;
+            }
+        }
+
+        if (runSeparation)
+        {
+            var resultX = false;
+            var resultY = false;
+            var bias = this.OVERLAP_BIAS;
+
+            //  Do we separate on x first or y first or both?
+            if (overlapOnly)
+            {
+                //  No separation but we need to calculate overlapX, overlapY, etc.
+                resultX = SeparateX(body1, body2, overlapOnly, bias, overlapX);
+                resultY = SeparateY(body1, body2, overlapOnly, bias, overlapY);
+            }
+            else if (this.forceX || Math.abs(this.gravity.y + body1.gravity.y) < Math.abs(this.gravity.x + body1.gravity.x))
+            {
+                resultX = SeparateX(body1, body2, overlapOnly, bias, overlapX);
+
+                //  Are they still intersecting? Let's do the other axis then
+                if (this.intersects(body1, body2))
+                {
+                    resultY = SeparateY(body1, body2, overlapOnly, bias, overlapY);
+                }
+            }
+            else
+            {
+                resultY = SeparateY(body1, body2, overlapOnly, bias, overlapY);
+
+                //  Are they still intersecting? Let's do the other axis then
+                if (this.intersects(body1, body2))
+                {
+                    resultX = SeparateX(body1, body2, overlapOnly, bias, overlapX);
+                }
             }
 
-            // console.log('%c Separate ' + this._frame + '                                           ', 'background-color: yellow');
-            // collisionInfo.dump();
-    
+            result = (resultX || resultY);
+        }
+
+        if (result)
+        {
             if (overlapOnly)
             {
                 if (body1.onOverlap || body2.onOverlap)
                 {
-                    this.emit(Events.OVERLAP, collisionInfo, body1.gameObject, body2.gameObject);
+                    this.emit(Events.OVERLAP, body1.gameObject, body2.gameObject, body1, body2);
                 }
             }
             else if (body1.onCollide || body2.onCollide)
             {
-                this.emit(Events.COLLIDE, collisionInfo, body1.gameObject, body2.gameObject);
+                this.emit(Events.COLLIDE, body1.gameObject, body2.gameObject, body1, body2);
             }
         }
-        else if (collisionInfo.touching && (body1.onTouch || body2.onTouch))
-        {
-            this.emit(Events.TOUCH, collisionInfo, body1.gameObject, body2.gameObject);
-        }
 
-        return collisionInfo.intersects;
+        return result;
     },
 
     /**
@@ -1426,190 +1486,198 @@ var World = new Class({
      * @param {Phaser.Physics.Arcade.Body} body1 - The first Body to be separated.
      * @param {Phaser.Physics.Arcade.Body} body2 - The second Body to be separated.
      * @param {boolean} [overlapOnly] - If this a collide or overlap check?
-     * @param {number} [bias] - A small value added to the calculations.
      *
      * @return {boolean} True if separation occurred, otherwise false.
      */
-    separateCircle: function (body1, body2, overlapOnly, bias)
+    separateCircle: function (body1, body2, overlapOnly)
     {
-        //  Set the bounding box overlap values into the bodies themselves (hence we don't use the return values here)
+        //  Set the AABB overlap, blocked and touching values into the bodies (we don't use the return values here)
+        GetOverlapX(body1, body2, false, 0);
+        GetOverlapY(body1, body2, false, 0);
 
-        // GetOverlapX(body1, body2, false, bias);
-        // GetOverlapY(body1, body2, false, bias);
-
-        var dx = body2.center.x - body1.center.x;
-        var dy = body2.center.y - body1.center.y;
-
-        var angleCollision = Math.atan2(dy, dx);
+        var body1IsCircle = body1.isCircle;
+        var body2IsCircle = body2.isCircle;
+        var body1Center = body1.center;
+        var body2Center = body2.center;
+        var body1Immovable = body1.immovable;
+        var body2Immovable = body2.immovable;
+        var body1Velocity = body1.velocity;
+        var body2Velocity = body2.velocity;
 
         var overlap = 0;
+        var twoCircles = true;
 
-        if (body1.isCircle !== body2.isCircle)
+        if (body1IsCircle !== body2IsCircle)
         {
-            var rect = {
-                x: (body2.isCircle) ? body1.position.x : body2.position.x,
-                y: (body2.isCircle) ? body1.position.y : body2.position.y,
-                right: (body2.isCircle) ? body1.right : body2.right,
-                bottom: (body2.isCircle) ? body1.bottom : body2.bottom
-            };
+            twoCircles = false;
 
-            var circle = {
-                x: (body1.isCircle) ? body1.center.x : body2.center.x,
-                y: (body1.isCircle) ? body1.center.y : body2.center.y,
-                radius: (body1.isCircle) ? body1.halfWidth : body2.halfWidth
-            };
+            var circleX = body1Center.x;
+            var circleY = body1Center.y;
+            var circleRadius = body1.halfWidth;
 
-            if (circle.y < rect.y)
+            var rectX = body2.position.x;
+            var rectY = body2.position.y;
+            var rectRight = body2.right;
+            var rectBottom = body2.bottom;
+
+            if (body2IsCircle)
             {
-                if (circle.x < rect.x)
-                {
-                    overlap = DistanceBetween(circle.x, circle.y, rect.x, rect.y) - circle.radius;
-                }
-                else if (circle.x > rect.right)
-                {
-                    overlap = DistanceBetween(circle.x, circle.y, rect.right, rect.y) - circle.radius;
-                }
-            }
-            else if (circle.y > rect.bottom)
-            {
-                if (circle.x < rect.x)
-                {
-                    overlap = DistanceBetween(circle.x, circle.y, rect.x, rect.bottom) - circle.radius;
-                }
-                else if (circle.x > rect.right)
-                {
-                    overlap = DistanceBetween(circle.x, circle.y, rect.right, rect.bottom) - circle.radius;
-                }
+                circleX = body2Center.x;
+                circleY = body2Center.y;
+                circleRadius = body2.halfWidth;
+
+                rectX = body1.position.x;
+                rectY = body1.position.y;
+                rectRight = body1.right;
+                rectBottom = body1.bottom;
             }
 
+            if (circleY < rectY)
+            {
+                if (circleX < rectX)
+                {
+                    overlap = DistanceBetween(circleX, circleY, rectX, rectY) - circleRadius;
+                }
+                else if (circleX > rectRight)
+                {
+                    overlap = DistanceBetween(circleX, circleY, rectRight, rectY) - circleRadius;
+                }
+            }
+            else if (circleY > rectBottom)
+            {
+                if (circleX < rectX)
+                {
+                    overlap = DistanceBetween(circleX, circleY, rectX, rectBottom) - circleRadius;
+                }
+                else if (circleX > rectRight)
+                {
+                    overlap = DistanceBetween(circleX, circleY, rectRight, rectBottom) - circleRadius;
+                }
+            }
+
+            //  If a collision occurs in the corner points of the rectangle
+            //  then the bodies behave like circles
             overlap *= -1;
         }
         else
         {
-            overlap = (body1.halfWidth + body2.halfWidth) - DistanceBetween(body1.center.x, body1.center.y, body2.center.x, body2.center.y);
+            overlap = (body1.halfWidth + body2.halfWidth) - DistanceBetweenPoints(body1Center, body2Center);
         }
 
-        //  Can't separate two immovable bodies, or a body with its own custom separation logic
-        if (overlapOnly || overlap === 0 || (body1.immovable && body2.immovable) || body1.customSeparateX || body2.customSeparateX)
+        body1.overlapR = overlap;
+        body2.overlapR = overlap;
+
+        var angle = AngleBetweenPoints(body1Center, body2Center);
+        var overlapX = (overlap + MATH_CONST.EPSILON) * Math.cos(angle);
+        var overlapY = (overlap + MATH_CONST.EPSILON) * Math.sin(angle);
+
+        var results = { overlap: overlap, result: false, x: overlapX, y: overlapY };
+
+        //  We know the AABBs already intersect before we enter this method
+        if (overlapOnly && (!twoCircles || (twoCircles && overlap !== 0)))
         {
-            if (overlap !== 0 && (body1.onOverlap || body2.onOverlap))
-            {
-                this.emit(Events.OVERLAP, body1.gameObject, body2.gameObject, body1, body2);
-            }
+            //  Now we know the rect vs circle overlaps, or two circles do
+            results.result = true;
 
-            //  return true if there was some overlap, otherwise false
-            return (overlap !== 0);
+            return results;
         }
 
-        // Transform the velocity vector to the coordinate system oriented along the direction of impact.
-        // This is done to eliminate the vertical component of the velocity
-
-        var b1vx = body1.velocity.x;
-        var b1vy = body1.velocity.y;
-        var b1mass = body1.mass;
-
-        var b2vx = body2.velocity.x;
-        var b2vy = body2.velocity.y;
-        var b2mass = body2.mass;
-
-        var v1 = {
-            x: b1vx * Math.cos(angleCollision) + b1vy * Math.sin(angleCollision),
-            y: b1vx * Math.sin(angleCollision) - b1vy * Math.cos(angleCollision)
-        };
-
-        var v2 = {
-            x: b2vx * Math.cos(angleCollision) + b2vy * Math.sin(angleCollision),
-            y: b2vx * Math.sin(angleCollision) - b2vy * Math.cos(angleCollision)
-        };
-
-        // We expect the new velocity after impact
-        var tempVel1 = ((b1mass - b2mass) * v1.x + 2 * b2mass * v2.x) / (b1mass + b2mass);
-        var tempVel2 = (2 * b1mass * v1.x + (b2mass - b1mass) * v2.x) / (b1mass + b2mass);
-
-        // We convert the vector to the original coordinate system and multiplied by factor of rebound
-        if (!body1.immovable)
+        //  Can't separate (in this method):
+        //  Two immovable bodies
+        //  A body with its own custom separation logic
+        //  A circle vs. a rect with a face-on collision
+        if ((!twoCircles && overlap === 0) || (body1Immovable && body2Immovable) || body1.customSeparateX || body2.customSeparateX)
         {
-            body1.velocity.x = (tempVel1 * Math.cos(angleCollision) - v1.y * Math.sin(angleCollision)) * body1.bounce.x;
-            body1.velocity.y = (v1.y * Math.cos(angleCollision) + tempVel1 * Math.sin(angleCollision)) * body1.bounce.y;
+            //  Let SeparateX / SeparateY handle this
+            results.x = undefined;
+            results.y = undefined;
 
-            //  Reset local var
-            b1vx = body1.velocity.x;
-            b1vy = body1.velocity.y;
+            return results;
         }
 
-        if (!body2.immovable)
+        //  If we get this far we either have circle vs. circle
+        //  or circle vs. rect with corner collision
+
+        var deadlock = (!body1.pushable && !body2.pushable);
+
+        if (twoCircles)
         {
-            body2.velocity.x = (tempVel2 * Math.cos(angleCollision) - v2.y * Math.sin(angleCollision)) * body2.bounce.x;
-            body2.velocity.y = (v2.y * Math.cos(angleCollision) + tempVel2 * Math.sin(angleCollision)) * body2.bounce.y;
+            var dx = body1Center.x - body2Center.x;
+            var dy = body1Center.y - body2Center.y;
+            var d = Math.sqrt(Math.pow(dx, 2) + Math.pow(dy, 2));
+            var nx = ((body2Center.x - body1Center.x) / d) || 0;
+            var ny = ((body2Center.y - body1Center.y) / d) || 0;
+            var p = 2 * (body1Velocity.x * nx + body1Velocity.y * ny - body2Velocity.x * nx - body2Velocity.y * ny) / (body1.mass + body2.mass);
 
-            //  Reset local var
-            b2vx = body2.velocity.x;
-            b2vy = body2.velocity.y;
+            if (body1Immovable || body2Immovable || !body1.pushable || !body2.pushable)
+            {
+                p *= 2;
+            }
+
+            if (!body1Immovable && body1.pushable)
+            {
+                body1Velocity.x = (body1Velocity.x - p / body1.mass * nx);
+                body1Velocity.y = (body1Velocity.y - p / body1.mass * ny);
+                body1Velocity.multiply(body1.bounce);
+            }
+
+            if (!body2Immovable && body2.pushable)
+            {
+                body2Velocity.x = (body2Velocity.x + p / body2.mass * nx);
+                body2Velocity.y = (body2Velocity.y + p / body2.mass * ny);
+                body2Velocity.multiply(body2.bounce);
+            }
+
+            if (!body1Immovable && !body2Immovable)
+            {
+                overlapX *= 0.5;
+                overlapY *= 0.5;
+            }
+
+            if (!body1Immovable || body1.pushable || deadlock)
+            {
+                body1.x -= overlapX;
+                body1.y -= overlapY;
+
+                body1.updateCenter();
+            }
+            else if (!body2Immovable || body2.pushable || deadlock)
+            {
+                body2.x += overlapX;
+                body2.y += overlapY;
+
+                body2.updateCenter();
+            }
+
+            results.result = true;
         }
-
-        // When the collision angle is almost perpendicular to the total initial velocity vector
-        // (collision on a tangent) vector direction can be determined incorrectly.
-        // This code fixes the problem
-
-        if (Math.abs(angleCollision) < Math.PI / 2)
+        else
         {
-            if ((b1vx > 0) && !body1.immovable && (b2vx > b1vx))
+            //  Circle vs. Rect
+            //  We'll only move the circle (if we can) and let
+            //  the runSeparation handle the rectangle
+
+            if (!body1Immovable || body1.pushable || deadlock)
             {
-                body1.velocity.x *= -1;
+                body1.x -= overlapX;
+                body1.y -= overlapY;
+
+                body1.updateCenter();
             }
-            else if ((b2vx < 0) && !body2.immovable && (b1vx < b2vx))
+            else if (!body2Immovable || body2.pushable || deadlock)
             {
-                body2.velocity.x *= -1;
+                body2.x += overlapX;
+                body2.y += overlapY;
+
+                body2.updateCenter();
             }
-            else if ((b1vy > 0) && !body1.immovable && (b2vy > b1vy))
-            {
-                body1.velocity.y *= -1;
-            }
-            else if ((b2vy < 0) && !body2.immovable && (b1vy < b2vy))
-            {
-                body2.velocity.y *= -1;
-            }
-        }
-        else if (Math.abs(angleCollision) > Math.PI / 2)
-        {
-            if ((b1vx < 0) && !body1.immovable && (b2vx < b1vx))
-            {
-                body1.velocity.x *= -1;
-            }
-            else if ((b2vx > 0) && !body2.immovable && (b1vx > b2vx))
-            {
-                body2.velocity.x *= -1;
-            }
-            else if ((b1vy < 0) && !body1.immovable && (b2vy < b1vy))
-            {
-                body1.velocity.y *= -1;
-            }
-            else if ((b2vy > 0) && !body2.immovable && (b1vx > b2vy))
-            {
-                body2.velocity.y *= -1;
-            }
+
+            //  Let SeparateX / SeparateY handle this further
+            results.x = undefined;
+            results.y = undefined;
         }
 
-        var delta = this._frameTime;
-
-        if (!body1.immovable)
-        {
-            body1.x += (body1.velocity.x * delta) - overlap * Math.cos(angleCollision);
-            body1.y += (body1.velocity.y * delta) - overlap * Math.sin(angleCollision);
-        }
-
-        if (!body2.immovable)
-        {
-            body2.x += (body2.velocity.x * delta) + overlap * Math.cos(angleCollision);
-            body2.y += (body2.velocity.y * delta) + overlap * Math.sin(angleCollision);
-        }
-
-        if (body1.onCollide || body2.onCollide)
-        {
-            this.emit(Events.COLLIDE, body1.gameObject, body2.gameObject, body1, body2);
-        }
-
-        return true;
+        return results;
     },
 
     /**
@@ -1632,14 +1700,20 @@ var World = new Class({
 
         if (!body1.isCircle && !body2.isCircle)
         {
-            return IntersectsRect(body1, body2);
+            //  Rect vs. Rect
+            return !(
+                body1.right <= body2.left ||
+                body1.bottom <= body2.top ||
+                body1.left >= body2.right ||
+                body1.top >= body2.bottom
+            );
         }
         else if (body1.isCircle)
         {
             if (body2.isCircle)
             {
                 //  Circle vs. Circle
-                return DistanceBetween(body1.center.x, body1.center.y, body2.center.x, body2.center.y) <= (body1.halfWidth + body2.halfWidth);
+                return DistanceBetweenPoints(body1.center, body2.center) <= (body1.halfWidth + body2.halfWidth);
             }
             else
             {
@@ -1679,16 +1753,20 @@ var World = new Class({
     /**
      * Tests if Game Objects overlap.
      *
+     * See details in {@link Phaser.Physics.Arcade.World#collide}.
+     *
      * @method Phaser.Physics.Arcade.World#overlap
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object or array of objects to check.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} [object2] - The second object or array of objects to check, or `undefined`.
-     * @param {ArcadePhysicsCallback} [overlapCallback] - An optional callback function that is called if the objects overlap.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they overlap. If this is set then `overlapCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object or array of objects to check.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} [object2] - The second object or array of objects to check, or `undefined`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [overlapCallback] - An optional callback function that is called if the objects overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they overlap. If this is set then `overlapCallback` will only be called if this callback returns `true`.
      * @param {*} [callbackContext] - The context in which to run the callbacks.
      *
      * @return {boolean} True if at least one Game Object overlaps another.
+     *
+     * @see Phaser.Physics.Arcade.World#collide
      */
     overlap: function (object1, object2, overlapCallback, processCallback, callbackContext)
     {
@@ -1703,16 +1781,17 @@ var World = new Class({
      * Performs a collision check and separation between the two physics enabled objects given, which can be single
      * Game Objects, arrays of Game Objects, Physics Groups, arrays of Physics Groups or normal Groups.
      *
-     * If you don't require separation then use {@link #overlap} instead.
+     * If you don't require separation then use {@link Phaser.Physics.Arcade.World#overlap} instead.
      *
      * If two Groups or arrays are passed, each member of one will be tested against each member of the other.
      *
      * If **only** one Group is passed (as `object1`), each member of the Group will be collided against the other members.
-     * 
+     *
      * If **only** one Array is passed, the array is iterated and every element in it is tested against the others.
      *
-     * Two callbacks can be provided. The `collideCallback` is invoked if a collision occurs and the two colliding
-     * objects are passed to it.
+     * Two callbacks can be provided; they receive the colliding game objects as arguments.
+     * If an overlap is detected, the `processCallback` is called first. It can cancel the collision by returning false.
+     * Next the objects are separated and `collideCallback` is invoked.
      *
      * Arcade Physics uses the Projection Method of collision resolution and separation. While it's fast and suitable
      * for 'arcade' style games it lacks stability when multiple objects are in close proximity or resting upon each other.
@@ -1722,10 +1801,10 @@ var World = new Class({
      * @method Phaser.Physics.Arcade.World#collide
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object or array of objects to check.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} [object2] - The second object or array of objects to check, or `undefined`.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object or array of objects to check.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} [object2] - The second object or array of objects to check, or `undefined`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      *
      * @return {boolean} `true` if any overlapping Game Objects were separated, otherwise `false`.
@@ -1746,10 +1825,10 @@ var World = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object to check for collision.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} [object2] - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
-     * @param {ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} [object2] - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
      * @param {any} callbackContext - The scope in which to call the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
      *
@@ -1760,7 +1839,7 @@ var World = new Class({
         var i;
         var j;
 
-        if (object1.isParent && object1.physicsType === undefined)
+        if (object1.isParent && (object1.physicsType === undefined || object2 === undefined || object1 === object2))
         {
             object1 = object1.children.entries;
         }
@@ -1794,12 +1873,17 @@ var World = new Class({
             if (!object2)
             {
                 //  Special case for array vs. self
-                for (i = 0; i < object1.length - 1; i++)
+                for (i = 0; i < object1.length; i++)
                 {
                     var child = object1[i];
 
                     for (j = i + 1; j < object1.length; j++)
                     {
+                        if (i === j)
+                        {
+                            continue;
+                        }
+
                         this.collideHandler(child, object1[j], collideCallback, processCallback, callbackContext, overlapOnly);
                     }
                 }
@@ -1834,10 +1918,10 @@ var World = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object or array of objects to check.
-     * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object2 - The second object or array of objects to check, or `undefined`.
-     * @param {ArcadePhysicsCallback} collideCallback - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} processCallback - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object or array of objects to check.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object or array of objects to check, or `undefined`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} collideCallback - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} processCallback - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} callbackContext - The context in which to run the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
      *
@@ -1858,7 +1942,7 @@ var World = new Class({
             return false;
         }
 
-        //  A Body
+        //  SPRITE
         if (object1.body || object1.isBody)
         {
             if (object2.body || object2.isBody)
@@ -1907,6 +1991,27 @@ var World = new Class({
     },
 
     /**
+     * Checks if the two given Arcade Physics bodies will collide, or not,
+     * based on their collision mask and collision categories.
+     *
+     * @method Phaser.Physics.Arcade.World#canCollide
+     * @since 3.70.0
+     *
+     * @param {Phaser.Types.Physics.Arcade.ArcadeCollider} body1 - The first body to check.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeCollider} body2 - The second body to check.
+     *
+     * @return {boolean} True if the two bodies will collide, otherwise false.
+     */
+    canCollide: function (body1, body2)
+    {
+        return (
+            (body1 && body2) &&
+            (body1.collisionMask & body2.collisionCategory) !== 0 &&
+            (body2.collisionMask & body1.collisionCategory) !== 0
+        );
+    },
+
+    /**
      * Internal handler for Sprite vs. Sprite collisions.
      * Please use Phaser.Physics.Arcade.World#collide instead.
      *
@@ -1916,8 +2021,8 @@ var World = new Class({
      *
      * @param {Phaser.GameObjects.GameObject} sprite1 - The first object to check for collision.
      * @param {Phaser.GameObjects.GameObject} sprite2 - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
      *
@@ -1928,7 +2033,7 @@ var World = new Class({
         var body1 = (sprite1.isBody) ? sprite1 : sprite1.body;
         var body2 = (sprite2.isBody) ? sprite2 : sprite2.body;
 
-        if (!body1 || !body2)
+        if (!this.canCollide(body1, body2))
         {
             return false;
         }
@@ -1956,18 +2061,16 @@ var World = new Class({
      *
      * @param {Phaser.GameObjects.GameObject} sprite - The first object to check for collision.
      * @param {Phaser.GameObjects.Group} group - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
-     * @param {ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
      * @param {any} callbackContext - The scope in which to call the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
-     *
-     * @return {boolean} `true` if the Sprite collided with the given Group, otherwise `false`.
      */
     collideSpriteVsGroup: function (sprite, group, collideCallback, processCallback, callbackContext, overlapOnly)
     {
         var bodyA = (sprite.isBody) ? sprite : sprite.body;
 
-        if (group.length === 0 || !bodyA || !bodyA.enable)
+        if (group.getLength() === 0 || !bodyA || !bodyA.enable || bodyA.checkCollision.none || !this.canCollide(bodyA, group))
         {
             return;
         }
@@ -1978,7 +2081,7 @@ var World = new Class({
         var len;
         var bodyB;
 
-        if (this.useTree)
+        if (this.useTree || group.physicsType === CONST.STATIC_BODY)
         {
             var minMax = this.treeMinMax;
 
@@ -1995,9 +2098,9 @@ var World = new Class({
             {
                 bodyB = results[i];
 
-                if (bodyA === bodyB || !group.contains(bodyB.gameObject))
+                if (bodyA === bodyB || !bodyB.enable || bodyB.checkCollision.none || !group.contains(bodyB.gameObject))
                 {
-                    //  Skip if comparing against itself, or if bodyB isn't actually part of the Group
+                    //  Skip if comparing against itself, or if bodyB isn't collidable, or if bodyB isn't actually part of the Group
                     continue;
                 }
 
@@ -2014,7 +2117,6 @@ var World = new Class({
         }
         else
         {
-            var child;
             var children = group.getChildren();
             var skipIndex = group.children.entries.indexOf(sprite);
 
@@ -2022,9 +2124,7 @@ var World = new Class({
 
             for (i = 0; i < len; i++)
             {
-                child = children[i];
-
-                bodyB = (child.isBody) ? child : child.body;
+                bodyB = children[i].body;
 
                 if (!bodyB || i === skipIndex || !bodyB.enable)
                 {
@@ -2053,16 +2153,21 @@ var World = new Class({
      * @since 3.0.0
      *
      * @param {Phaser.GameObjects.Group} group - The first object to check for collision.
-     * @param {(Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} tilemapLayer - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
-     * @param {any} [callbackContext] - The context in which to run the callbacks.
+     * @param {Phaser.Tilemaps.TilemapLayer} tilemapLayer - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} collideCallback - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} processCallback - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {any} callbackContext - The context in which to run the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
      *
      * @return {boolean} True if any objects overlap (with `overlapOnly`); or true if any overlapping objects were separated.
      */
     collideGroupVsTilemapLayer: function (group, tilemapLayer, collideCallback, processCallback, callbackContext, overlapOnly)
     {
+        if (!this.canCollide(group, tilemapLayer))
+        {
+            return false;
+        }
+
         var children = group.getChildren();
 
         if (children.length === 0)
@@ -2088,19 +2193,21 @@ var World = new Class({
 
     /**
      * This advanced method is specifically for testing for collision between a single Sprite and an array of Tile objects.
-     * 
+     *
      * You should generally use the `collide` method instead, with a Sprite vs. a Tilemap Layer, as that will perform
      * tile filtering and culling for you, as well as handle the interesting face collision automatically.
-     * 
+     *
      * This method is offered for those who would like to check for collision with specific Tiles in a layer, without
      * having to set any collision attributes on the tiles in question. This allows you to perform quick dynamic collisions
      * on small sets of Tiles. As such, no culling or checks are made to the array of Tiles given to this method,
      * you should filter them before passing them to this method.
-     * 
+     *
      * Important: Use of this method skips the `interesting faces` system that Tilemap Layers use. This means if you have
      * say a row or column of tiles, and you jump into, or walk over them, it's possible to get stuck on the edges of the
      * tiles as the interesting face calculations are skipped. However, for quick-fire small collision set tests on
      * dynamic maps, this method can prove very useful.
+     *
+     * This method does not factor in the Collision Mask or Category.
      *
      * @method Phaser.Physics.Arcade.World#collideTiles
      * @fires Phaser.Physics.Arcade.Events#TILE_COLLIDE
@@ -2108,17 +2215,15 @@ var World = new Class({
      *
      * @param {Phaser.GameObjects.GameObject} sprite - The first object to check for collision.
      * @param {Phaser.Tilemaps.Tile[]} tiles - An array of Tiles to check for collision against.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      *
      * @return {boolean} True if any objects overlap (with `overlapOnly`); or true if any overlapping objects were separated.
      */
     collideTiles: function (sprite, tiles, collideCallback, processCallback, callbackContext)
     {
-        var body = (sprite.isBody) ? sprite : sprite.body;
-
-        if (!body.enable || tiles.length === 0)
+        if (tiles.length === 0 || (sprite.body && !sprite.body.enable) || (sprite.isBody && !sprite.enable))
         {
             return false;
         }
@@ -2130,14 +2235,16 @@ var World = new Class({
 
     /**
      * This advanced method is specifically for testing for overlaps between a single Sprite and an array of Tile objects.
-     * 
+     *
      * You should generally use the `overlap` method instead, with a Sprite vs. a Tilemap Layer, as that will perform
      * tile filtering and culling for you, as well as handle the interesting face collision automatically.
-     * 
+     *
      * This method is offered for those who would like to check for overlaps with specific Tiles in a layer, without
      * having to set any collision attributes on the tiles in question. This allows you to perform quick dynamic overlap
      * tests on small sets of Tiles. As such, no culling or checks are made to the array of Tiles given to this method,
      * you should filter them before passing them to this method.
+     *
+     * This method does not factor in the Collision Mask or Category.
      *
      * @method Phaser.Physics.Arcade.World#overlapTiles
      * @fires Phaser.Physics.Arcade.Events#TILE_OVERLAP
@@ -2145,17 +2252,15 @@ var World = new Class({
      *
      * @param {Phaser.GameObjects.GameObject} sprite - The first object to check for collision.
      * @param {Phaser.Tilemaps.Tile[]} tiles - An array of Tiles to check for collision against.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects overlap.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      *
      * @return {boolean} True if any objects overlap (with `overlapOnly`); or true if any overlapping objects were separated.
      */
     overlapTiles: function (sprite, tiles, collideCallback, processCallback, callbackContext)
     {
-        var body = (sprite.isBody) ? sprite : sprite.body;
-
-        if (!body.enable || tiles.length === 0)
+        if (tiles.length === 0 || (sprite.body && !sprite.body.enable) || (sprite.isBody && !sprite.enable))
         {
             return false;
         }
@@ -2175,9 +2280,9 @@ var World = new Class({
      * @since 3.0.0
      *
      * @param {Phaser.GameObjects.GameObject} sprite - The first object to check for collision.
-     * @param {(Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} tilemapLayer - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Tilemaps.TilemapLayer} tilemapLayer - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      * @param {boolean} [overlapOnly] - Whether this is a collision or overlap check.
      *
@@ -2187,37 +2292,24 @@ var World = new Class({
     {
         var body = (sprite.isBody) ? sprite : sprite.body;
 
-        if (!body.enable)
+        if (!body.enable || body.checkCollision.none || !this.canCollide(body, tilemapLayer))
         {
             return false;
         }
 
-        var x = body.position.x;
-        var y = body.position.y;
-        var w = body.width;
-        var h = body.height;
-
-        // TODO: this logic should be encapsulated within the Tilemap API at some point.
-        // If the maps base tile size differs from the layer's tile size, we need to adjust the
-        // selection area by the difference between the two.
         var layerData = tilemapLayer.layer;
 
-        if (layerData.tileWidth > layerData.baseTileWidth)
-        {
-            // The x origin of a tile is the left side, so x and width need to be adjusted.
-            var xDiff = (layerData.tileWidth - layerData.baseTileWidth) * tilemapLayer.scaleX;
-            x -= xDiff;
-            w += xDiff;
-        }
+        //  Increase the hit area of the body by the size of the tiles * the scale
+        //  This will allow GetTilesWithinWorldXY to include the tiles around the body
 
-        if (layerData.tileHeight > layerData.baseTileHeight)
-        {
-            // The y origin of a tile is the bottom side, so just the height needs to be adjusted.
-            var yDiff = (layerData.tileHeight - layerData.baseTileHeight) * tilemapLayer.scaleY;
-            h += yDiff;
-        }
+        var x = body.x - (layerData.tileWidth * tilemapLayer.scaleX);
+        var y = body.y - (layerData.tileHeight * tilemapLayer.scaleY);
+        var w = body.width + (layerData.tileWidth * tilemapLayer.scaleX);
+        var h = body.height + layerData.tileHeight * tilemapLayer.scaleY;
 
-        var mapData = tilemapLayer.getTilesWithinWorldXY(x, y, w, h);
+        var options = (overlapOnly) ? null : this.tileFilterOptions;
+
+        var mapData = GetTilesWithinWorldXY(x, y, w, h, options, tilemapLayer.scene.cameras.main, tilemapLayer.layer);
 
         if (mapData.length === 0)
         {
@@ -2240,9 +2332,9 @@ var World = new Class({
      * @since 3.17.0
      *
      * @param {Phaser.GameObjects.GameObject} sprite - The first object to check for collision.
-     * @param {(Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} tilemapLayer - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Tilemaps.TilemapLayer} tilemapLayer - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      * @param {boolean} [overlapOnly] - Whether this is a collision or overlap check.
      * @param {boolean} [isLayer] - Is this check coming from a TilemapLayer or an array of tiles?
@@ -2264,23 +2356,19 @@ var World = new Class({
 
             tilemapLayer = tile.tilemapLayer;
 
-            tileWorldRect.left = tilemapLayer.tileToWorldX(tile.x);
-            tileWorldRect.top = tilemapLayer.tileToWorldY(tile.y);
+            var point = tilemapLayer.tileToWorldXY(tile.x, tile.y);
 
-            // If the map's base tile size differs from the layer's tile size, only the top of the rect
-            // needs to be adjusted since its origin is (0, 1).
-            if (tile.baseHeight !== tile.height)
-            {
-                tileWorldRect.top -= (tile.height - tile.baseHeight) * tilemapLayer.scaleY;
-            }
+            tileWorldRect.left = point.x;
+            tileWorldRect.top = point.y;
 
             tileWorldRect.right = tileWorldRect.left + tile.width * tilemapLayer.scaleX;
             tileWorldRect.bottom = tileWorldRect.top + tile.height * tilemapLayer.scaleY;
 
-            if (TileIntersectsBody(tileWorldRect, body)
-                && (!processCallback || processCallback.call(callbackContext, sprite, tile))
-                && ProcessTileCallbacks(tile, sprite)
-                && (overlapOnly || SeparateTile(i, body, tile, tileWorldRect, tilemapLayer, this.TILE_BIAS, isLayer)))
+            if (
+                TileIntersectsBody(tileWorldRect, body) &&
+                (!processCallback || processCallback.call(callbackContext, sprite, tile)) &&
+                ProcessTileCallbacks(tile, sprite) &&
+                (overlapOnly || SeparateTile(i, body, tile, tileWorldRect, tilemapLayer, this.TILE_BIAS, isLayer)))
             {
                 this._total++;
 
@@ -2315,8 +2403,8 @@ var World = new Class({
      *
      * @param {Phaser.GameObjects.Group} group1 - The first object to check for collision.
      * @param {Phaser.GameObjects.Group} group2 - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - An optional callback function that is called if the objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - An optional callback function that lets you perform additional checks against the two objects if they collide. If this is set then `collideCallback` will only be called if this callback returns `true`.
      * @param {any} [callbackContext] - The context in which to run the callbacks.
      * @param {boolean} overlapOnly - Whether this is a collision or overlap check.
      *
@@ -2324,13 +2412,13 @@ var World = new Class({
      */
     collideGroupVsGroup: function (group1, group2, collideCallback, processCallback, callbackContext, overlapOnly)
     {
-        if (group1.length === 0 || group2.length === 0)
+        if (group1.getLength() === 0 || group2.getLength() === 0 || !this.canCollide(group1, group2))
         {
             return;
         }
 
         var children = group1.getChildren();
-
+        
         for (var i = 0; i < children.length; i++)
         {
             this.collideSpriteVsGroup(children[i], group2, collideCallback, processCallback, callbackContext, overlapOnly);
@@ -2345,12 +2433,12 @@ var World = new Class({
      * @method Phaser.Physics.Arcade.World#wrap
      * @since 3.3.0
      *
-     * @param {*} object - A Game Object, a Group, an object with `x` and `y` coordinates, or an array of such objects.
+     * @param {any} object - A Game Object, a Group, an object with `x` and `y` coordinates, or an array of such objects.
      * @param {number} [padding=0] - An amount added to each boundary edge during the operation.
      */
     wrap: function (object, padding)
     {
-        if (object.body || object.isBody)
+        if (object.body)
         {
             this.wrapObject(object, padding);
         }
@@ -2430,6 +2518,12 @@ var World = new Class({
         this.shutdown();
 
         this.scene = null;
+
+        if (this.debugGraphic)
+        {
+            this.debugGraphic.destroy();
+            this.debugGraphic = null;
+        }
     }
 
 });

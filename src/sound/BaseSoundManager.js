@@ -1,8 +1,8 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
+ * @author       Richard Davey <rich@phaser.io>
  * @author       Pavle Goloskokovic <pgoloskokovic@gmail.com> (http://prunegames.com)
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -10,16 +10,14 @@ var Clone = require('../utils/object/Clone');
 var EventEmitter = require('eventemitter3');
 var Events = require('./events');
 var GameEvents = require('../core/events');
+var GetAll = require('../utils/array/GetAll');
+var GetFirst = require('../utils/array/GetFirst');
 var NOOP = require('../utils/NOOP');
+var Vector2 = require('../math/Vector2');
 
 /**
  * @classdesc
- * The sound manager is responsible for playing back audio via Web Audio API or HTML Audio tag as fallback.
- * The audio file type and the encoding of those files are extremely important.
- *
- * Not all browsers can play all audio formats.
- *
- * There is a good guide to what's supported [here](https://developer.mozilla.org/en-US/Apps/Fundamentals/Audio_and_video_delivery/Cross-browser_audio_basics#Audio_Codec_Support).
+ * Base class for other Sound Manager classes.
  *
  * @class BaseSoundManager
  * @extends Phaser.Events.EventEmitter
@@ -28,6 +26,10 @@ var NOOP = require('../utils/NOOP');
  * @since 3.0.0
  *
  * @param {Phaser.Game} game - Reference to the current game instance.
+ *
+ * @see Phaser.Sound.HTML5AudioSoundManager
+ * @see Phaser.Sound.NoAudioSoundManager
+ * @see Phaser.Sound.WebAudioSoundManager
  */
 var BaseSoundManager = new Class({
 
@@ -147,22 +149,32 @@ var BaseSoundManager = new Class({
          */
         this.unlocked = false;
 
-        game.events.on(GameEvents.BLUR, function ()
-        {
-            if (this.pauseOnBlur)
-            {
-                this.onBlur();
-            }
-        }, this);
+        /**
+         * Flag used to track if the game has lost focus.
+         *
+         * @name Phaser.Sound.BaseSoundManager#gameLostFocus
+         * @type {boolean}
+         * @default false
+         * @since 3.60.0
+         */
+        this.gameLostFocus = false;
 
-        game.events.on(GameEvents.FOCUS, function ()
-        {
-            if (this.pauseOnBlur)
-            {
-                this.onFocus();
-            }
-        }, this);
+        /**
+         * The Spatial Audio listener position.
+         *
+         * Only available with WebAudio.
+         *
+         * You can modify the x/y properties of this Vec2 directly to
+         * adjust the listener position within the game world.
+         *
+         * @name Phaser.Sound.BaseSoundManager#listenerPosition
+         * @type {Phaser.Math.Vector2}
+         * @since 3.60.0
+         */
+        this.listenerPosition = new Vector2();
 
+        game.events.on(GameEvents.BLUR, this.onGameBlur, this);
+        game.events.on(GameEvents.FOCUS, this.onGameFocus, this);
         game.events.on(GameEvents.PRE_STEP, this.update, this);
         game.events.once(GameEvents.DESTROY, this.destroy, this);
     },
@@ -175,7 +187,7 @@ var BaseSoundManager = new Class({
      * @since 3.0.0
      *
      * @param {string} key - Asset key for the sound.
-     * @param {Phaser.Sound.Types.SoundConfig} [config] - An optional config object containing default sound settings.
+     * @param {Phaser.Types.Sound.SoundConfig} [config] - An optional config object containing default sound settings.
      *
      * @return {Phaser.Sound.BaseSound} The new sound instance.
      */
@@ -190,9 +202,9 @@ var BaseSoundManager = new Class({
      * @since 3.0.0
      *
      * @param {string} key - Asset key for the sound.
-     * @param {Phaser.Sound.Types.SoundConfig} [config] - An optional config object containing default sound settings.
+     * @param {Phaser.Types.Sound.SoundConfig} [config] - An optional config object containing default sound settings.
      *
-     * @return {Phaser.Sound.Types.AudioSpriteSound} The new audio sprite sound instance.
+     * @return {(Phaser.Sound.NoAudioSound|Phaser.Sound.HTML5AudioSound|Phaser.Sound.WebAudioSound)} The new audio sprite sound instance.
      */
     addAudioSprite: function (key, config)
     {
@@ -227,15 +239,83 @@ var BaseSoundManager = new Class({
     },
 
     /**
-     * Enables playing sound on the fly without the need to keep a reference to it.
-     * Sound will auto destroy once its playback ends.
+     * Gets the first sound in this Sound Manager that matches the given key.
+     * If none can be found it returns `null`.
+     *
+     * @method Phaser.Sound.BaseSoundManager#get
+     * @since 3.23.0
+     *
+     * @generic {Phaser.Sound.BaseSound} T
+     * @genericUse {T} - [$return]
+     *
+     * @param {string} key - Sound asset key.
+     *
+     * @return {?Phaser.Sound.BaseSound} - The sound, or null.
+     */
+    get: function (key)
+    {
+        return GetFirst(this.sounds, 'key', key);
+    },
+
+    /**
+     * Gets all sounds in this Sound Manager.
+     *
+     * You can optionally specify a key, in which case only Sound instances that match the given key
+     * will be returned.
+     *
+     * @method Phaser.Sound.BaseSoundManager#getAll
+     * @since 3.23.0
+     *
+     * @generic {Phaser.Sound.BaseSound} T
+     * @genericUse {T[]} - [$return]
+     *
+     * @param {string} [key] - Optional asset key. If given, only Sound instances with this key will be returned.
+     *
+     * @return {Phaser.Sound.BaseSound[]} - The sounds, or an empty array.
+     */
+    getAll: function (key)
+    {
+        if (key)
+        {
+            return GetAll(this.sounds, 'key', key);
+        }
+        else
+        {
+            return GetAll(this.sounds);
+        }
+    },
+
+    /**
+     * Returns all sounds from this Sound Manager that are currently
+     * playing. That is, Sound instances that have their `isPlaying`
+     * property set to `true`.
+     *
+     * @method Phaser.Sound.BaseSoundManager#getAllPlaying
+     * @since 3.60.0
+     *
+     * @generic {Phaser.Sound.BaseSound} T
+     * @genericUse {T[]} - [$return]
+     *
+     * @return {Phaser.Sound.BaseSound[]} - All currently playing sounds, or an empty array.
+     */
+    getAllPlaying: function ()
+    {
+        return GetAll(this.sounds, 'isPlaying', true);
+    },
+
+    /**
+     * Adds a new sound to the sound manager and plays it.
+     *
+     * The sound will be automatically removed (destroyed) once playback ends.
+     *
+     * This lets you play a new sound on the fly without the need to keep a reference to it.
      *
      * @method Phaser.Sound.BaseSoundManager#play
      * @listens Phaser.Sound.Events#COMPLETE
      * @since 3.0.0
      *
      * @param {string} key - Asset key for the sound.
-     * @param {(Phaser.Sound.Types.SoundConfig|Phaser.Sound.Types.SoundMarker)} [extra] - An optional additional object containing settings to be applied to the sound. It could be either config or marker object.
+     * @param {(Phaser.Types.Sound.SoundConfig|Phaser.Types.Sound.SoundMarker)} [extra] - An optional additional object containing settings to be applied to the sound. It could be either config or marker object.
      *
      * @return {boolean} Whether the sound started playing successfully.
      */
@@ -265,8 +345,9 @@ var BaseSoundManager = new Class({
     },
 
     /**
-     * Enables playing audio sprite sound on the fly without the need to keep a reference to it.
-     * Sound will auto destroy once its playback ends.
+     * Adds a new audio sprite sound to the sound manager and plays it.
+     * The sprite will be automatically removed (destroyed) once playback ends.
+     * This lets you play a new sound on the fly without the need to keep a reference to it.
      *
      * @method Phaser.Sound.BaseSoundManager#playAudioSprite
      * @listens Phaser.Sound.Events#COMPLETE
@@ -274,7 +355,7 @@ var BaseSoundManager = new Class({
      *
      * @param {string} key - Asset key for the sound.
      * @param {string} spriteName - The name of the sound sprite to play.
-     * @param {Phaser.Sound.Types.SoundConfig} [config] - An optional config object containing default sound settings.
+     * @param {Phaser.Types.Sound.SoundConfig} [config] - An optional config object containing default sound settings.
      *
      * @return {boolean} Whether the audio sprite sound started playing successfully.
      */
@@ -312,6 +393,22 @@ var BaseSoundManager = new Class({
         }
 
         return false;
+    },
+
+    /**
+     * Removes all sounds from the manager, destroying the sounds.
+     *
+     * @method Phaser.Sound.BaseSoundManager#removeAll
+     * @since 3.23.0
+     */
+    removeAll: function ()
+    {
+        this.sounds.forEach(function (sound)
+        {
+            sound.destroy();
+        });
+
+        this.sounds.length = 0;
     },
 
     /**
@@ -381,6 +478,23 @@ var BaseSoundManager = new Class({
     },
 
     /**
+     * Sets the X and Y position of the Spatial Audio listener on this Web Audios context.
+     *
+     * If you call this method with no parameters it will default to the center-point of
+     * the game canvas. Depending on the type of game you're making, you may need to call
+     * this method constantly to reset the listener position as the camera scrolls.
+     *
+     * Calling this method does nothing on HTML5Audio.
+     *
+     * @method Phaser.Sound.BaseSoundManager#setListenerPosition
+     * @since 3.60.0
+     *
+     * @param {number} [x] - The x position of the Spatial Audio listener.
+     * @param {number} [y] - The y position of the Spatial Audio listener.
+     */
+    setListenerPosition: NOOP,
+
+    /**
      * Stops all the sounds in the game.
      *
      * @method Phaser.Sound.BaseSoundManager#stopAll
@@ -395,6 +509,74 @@ var BaseSoundManager = new Class({
         });
 
         this.emit(Events.STOP_ALL, this);
+    },
+
+    /**
+     * Stops any sounds matching the given key.
+     *
+     * @method Phaser.Sound.BaseSoundManager#stopByKey
+     * @since 3.23.0
+     *
+     * @param {string} key - Sound asset key.
+     *
+     * @return {number} - How many sounds were stopped.
+     */
+    stopByKey: function (key)
+    {
+        var stopped = 0;
+
+        this.getAll(key).forEach(function (sound)
+        {
+            if (sound.stop()) { stopped++; }
+        });
+
+        return stopped;
+    },
+
+    /**
+     * When a key is given, returns true if any sound with that key is playing.
+     *
+     * When no key is given, returns true if any sound is playing.
+     *
+     * @method Phaser.Sound.BaseSoundManager#isPlaying
+     * @since 3.85.0
+     *
+     * @param {?string} key - Sound asset key.
+     *
+     * @return {boolean} - Per the key argument, true if any matching sound is playing, otherwise false.
+     */
+    isPlaying: function (key)
+    {
+        var sounds = this.sounds;
+        var i = sounds.length - 1;
+        var sound;
+
+        if (key === undefined)
+        {
+            for (; i >= 0; i--)
+            {
+                sound = this.sounds[i];
+
+                if (sound.isPlaying)
+                {
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            for (; i >= 0; i--)
+            {
+                sound = this.sounds[i];
+
+                if (sound.key === key && sound.isPlaying)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     },
 
     /**
@@ -431,6 +613,40 @@ var BaseSoundManager = new Class({
      * @since 3.0.0
      */
     onFocus: NOOP,
+
+    /**
+     * Internal handler for Phaser.Core.Events#BLUR.
+     *
+     * @method Phaser.Sound.BaseSoundManager#onGameBlur
+     * @private
+     * @since 3.23.0
+     */
+    onGameBlur: function ()
+    {
+        this.gameLostFocus = true;
+
+        if (this.pauseOnBlur)
+        {
+            this.onBlur();
+        }
+    },
+
+    /**
+     * Internal handler for Phaser.Core.Events#FOCUS.
+     *
+     * @method Phaser.Sound.BaseSoundManager#onGameFocus
+     * @private
+     * @since 3.23.0
+     */
+    onGameFocus: function ()
+    {
+        this.gameLostFocus = false;
+
+        if (this.pauseOnBlur)
+        {
+            this.onFocus();
+        }
+    },
 
     /**
      * Update method called on every game step.
@@ -476,16 +692,17 @@ var BaseSoundManager = new Class({
      */
     destroy: function ()
     {
+        this.game.events.off(GameEvents.BLUR, this.onGameBlur, this);
+        this.game.events.off(GameEvents.FOCUS, this.onGameFocus, this);
+        this.game.events.off(GameEvents.PRE_STEP, this.update, this);
+
         this.removeAllListeners();
 
-        this.forEachActiveSound(function (sound)
-        {
-            sound.destroy();
-        });
+        this.removeAll();
 
         this.sounds.length = 0;
         this.sounds = null;
-
+        this.listenerPosition = null;
         this.game = null;
     },
 
@@ -496,7 +713,7 @@ var BaseSoundManager = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {Phaser.Sound.Types.EachActiveSoundCallback} callback - Callback function. (manager: Phaser.Sound.BaseSoundManager, sound: Phaser.Sound.BaseSound, index: number, sounds: Phaser.Manager.BaseSound[]) => void
+     * @param {Phaser.Types.Sound.EachActiveSoundCallback} callback - Callback function. (manager: Phaser.Sound.BaseSoundManager, sound: Phaser.Sound.BaseSound, index: number, sounds: Phaser.Manager.BaseSound[]) => void
      * @param {*} [scope] - Callback context.
      */
     forEachActiveSound: function (callback, scope)
@@ -505,7 +722,7 @@ var BaseSoundManager = new Class({
 
         this.sounds.forEach(function (sound, index)
         {
-            if (!sound.pendingRemove)
+            if (sound && !sound.pendingRemove)
             {
                 callback.call(scope || _this, sound, index, _this.sounds);
             }
@@ -524,7 +741,7 @@ var BaseSoundManager = new Class({
      *
      * @param {number} value - Global playback rate at which all the sounds will be played.
      *
-     * @return {Phaser.Sound.BaseSoundManager} This Sound Manager.
+     * @return {this} This Sound Manager.
      */
     setRate: function (value)
     {
@@ -574,7 +791,7 @@ var BaseSoundManager = new Class({
      *
      * @param {number} value - The range of the value is -1200 to 1200, but we recommend setting it to [50](https://en.wikipedia.org/wiki/50_Cent).
      *
-     * @return {Phaser.Sound.BaseSoundManager} This Sound Manager.
+     * @return {this} This Sound Manager.
      */
     setDetune: function (value)
     {

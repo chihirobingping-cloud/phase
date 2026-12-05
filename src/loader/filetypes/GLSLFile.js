@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -13,21 +13,11 @@ var IsPlainObject = require('../../utils/object/IsPlainObject');
 var Shader = require('../../display/shader/BaseShader');
 
 /**
- * @typedef {object} Phaser.Loader.FileTypes.GLSLFileConfig
- *
- * @property {string} key - The key of the file. Must be unique within both the Loader and the Text Cache.
- * @property {string} [url] - The absolute or relative URL to load the file from.
- * @property {string} [shaderType='fragment'] - The type of shader. Either `fragment` for a fragment shader, or `vertex` for a vertex shader. This is ignored if you load a shader bundle.
- * @property {string} [extension='glsl'] - The default file extension to use if no url is provided.
- * @property {Phaser.Loader.Types.XHRSettingsObject} [xhrSettings] - Extra XHR Settings specifically for this file.
- */
-
-/**
  * @classdesc
  * A single GLSL File suitable for loading by the Loader.
  *
  * These are created when you use the Phaser.Loader.LoaderPlugin#glsl method and are not typically created directly.
- * 
+ *
  * For documentation about what all the arguments and configuration options mean please see Phaser.Loader.LoaderPlugin#glsl.
  *
  * @class GLSLFile
@@ -37,10 +27,10 @@ var Shader = require('../../display/shader/BaseShader');
  * @since 3.0.0
  *
  * @param {Phaser.Loader.LoaderPlugin} loader - A reference to the Loader that is responsible for this file.
- * @param {(string|Phaser.Loader.FileTypes.TextFileConfig)} key - The key to use for this file, or a file configuration object.
+ * @param {(string|Phaser.Types.Loader.FileTypes.GLSLFileConfig)} key - The key to use for this file, or a file configuration object.
  * @param {string} [url] - The absolute or relative URL to load this file from. If undefined or `null` it will be set to `<key>.txt`, i.e. if `key` was "alien" then the URL will be "alien.txt".
  * @param {string} [shaderType='fragment'] - The type of shader. Either `fragment` for a fragment shader, or `vertex` for a vertex shader. This is ignored if you load a shader bundle.
- * @param {Phaser.Loader.Types.XHRSettingsObject} [xhrSettings] - Extra XHR Settings specifically for this file.
+ * @param {Phaser.Types.Loader.XHRSettingsObject} [xhrSettings] - Extra XHR Settings specifically for this file.
  */
 var GLSLFile = new Class({
 
@@ -160,8 +150,6 @@ var GLSLFile = new Class({
         {
             this.cache.add(this.key, new Shader(this.key, '', this.data));
         }
-
-        this.pendingDestroy();
     },
 
     /**
@@ -169,9 +157,9 @@ var GLSLFile = new Class({
      *
      * @method Phaser.Loader.FileTypes.GLSLFile#getShaderName
      * @since 3.17.0
-     * 
+     *
      * @param {string[]} headerSource - The header data.
-     * 
+     *
      * @return {string} The shader name.
      */
     getShaderName: function (headerSource)
@@ -194,9 +182,9 @@ var GLSLFile = new Class({
      *
      * @method Phaser.Loader.FileTypes.GLSLFile#getShaderType
      * @since 3.17.0
-     * 
+     *
      * @param {string[]} headerSource - The header data.
-     * 
+     *
      * @return {string} The shader type. Either 'fragment' or 'vertex'.
      */
     getShaderType: function (headerSource)
@@ -219,9 +207,9 @@ var GLSLFile = new Class({
      *
      * @method Phaser.Loader.FileTypes.GLSLFile#getShaderUniforms
      * @since 3.17.0
-     * 
+     *
      * @param {string[]} headerSource - The header data.
-     * 
+     *
      * @return {any} The shader uniforms object.
      */
     getShaderUniforms: function (headerSource)
@@ -261,10 +249,10 @@ var GLSLFile = new Class({
      * @method Phaser.Loader.FileTypes.GLSLFile#extractBlock
      * @private
      * @since 3.17.0
-     * 
+     *
      * @param {string[]} data - The array of shader data to process.
-     * @param {integer} offset - The offset to start processing from.
-     * 
+     * @param {number} offset - The offset to start processing from.
+     *
      * @return {any} The processed shader block, or null.
      */
     extractBlock: function (data, offset)
@@ -296,7 +284,7 @@ var GLSLFile = new Class({
                 }
                 else
                 {
-                    //  We've hit another --- delimeter, break out
+                    //  We've hit another --- delimiter, break out
                     captureSource = false;
                     break;
                 }
@@ -329,7 +317,7 @@ var GLSLFile = new Class({
  * In Phaser 3 GLSL files are just plain Text files at the current moment in time.
  *
  * You can call this method from within your Scene's `preload`, along with any other files you wish to load:
- * 
+ *
  * ```javascript
  * function preload ()
  * {
@@ -344,14 +332,14 @@ var GLSLFile = new Class({
  * The typical flow for a Phaser Scene is that you load assets in the Scene's `preload` method and then when the
  * Scene's `create` method is called you are guaranteed that all of those assets are ready for use and have been
  * loaded.
- * 
+ *
  * The key must be a unique String. It is used to add the file to the global Shader Cache upon a successful load.
  * The key should be unique both in terms of files being loaded and files already present in the Shader Cache.
  * Loading a file using a key that is already taken will result in a warning. If you wish to replace an existing file
  * then remove it from the Shader Cache first, before loading a new one.
  *
  * Instead of passing arguments you can pass a configuration object, such as:
- * 
+ *
  * ```javascript
  * this.load.glsl({
  *     key: 'plasma',
@@ -360,10 +348,10 @@ var GLSLFile = new Class({
  * });
  * ```
  *
- * See the documentation for `Phaser.Loader.FileTypes.GLSLFileConfig` for more details.
+ * See the documentation for `Phaser.Types.Loader.FileTypes.GLSLFileConfig` for more details.
  *
  * Once the file has finished loading you can access it from its Cache using its key:
- * 
+ *
  * ```javascript
  * this.load.glsl('plasma', 'shaders/Plasma.glsl');
  * // and later in your game ...
@@ -384,15 +372,15 @@ var GLSLFile = new Class({
  * It is available in the default build but can be excluded from custom builds.
  *
  * @method Phaser.Loader.LoaderPlugin#glsl
- * @fires Phaser.Loader.LoaderPlugin#addFileEvent
+ * @fires Phaser.Loader.Events#ADD
  * @since 3.0.0
  *
- * @param {(string|Phaser.Loader.FileTypes.GLSLFileConfig|Phaser.Loader.FileTypes.GLSLFileConfig[])} key - The key to use for this file, or a file configuration object, or array of them.
+ * @param {(string|Phaser.Types.Loader.FileTypes.GLSLFileConfig|Phaser.Types.Loader.FileTypes.GLSLFileConfig[])} key - The key to use for this file, or a file configuration object, or array of them.
  * @param {string} [url] - The absolute or relative URL to load this file from. If undefined or `null` it will be set to `<key>.glsl`, i.e. if `key` was "alien" then the URL will be "alien.glsl".
  * @param {string} [shaderType='fragment'] - The type of shader. Either `fragment` for a fragment shader, or `vertex` for a vertex shader. This is ignored if you load a shader bundle.
- * @param {Phaser.Loader.Types.XHRSettingsObject} [xhrSettings] - An XHR Settings configuration object. Used in replacement of the Loaders default XHR Settings.
+ * @param {Phaser.Types.Loader.XHRSettingsObject} [xhrSettings] - An XHR Settings configuration object. Used in replacement of the Loaders default XHR Settings.
  *
- * @return {Phaser.Loader.LoaderPlugin} The Loader instance.
+ * @return {this} The Loader instance.
  */
 FileTypesManager.register('glsl', function (key, url, shaderType, xhrSettings)
 {

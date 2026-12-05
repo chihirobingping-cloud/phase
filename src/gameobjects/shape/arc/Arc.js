@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var ArcRender = require('./ArcRender');
@@ -18,14 +18,14 @@ var Shape = require('../Shape');
  * treat it like any other Game Object in your game, such as tweening it, scaling it, or enabling
  * it for input or physics. It provides a quick and easy way for you to render this shape in your
  * game without using a texture, while still taking advantage of being fully batched in WebGL.
- * 
+ *
  * This shape supports both fill and stroke colors.
- * 
+ *
  * When it renders it displays an arc shape. You can control the start and end angles of the arc,
  * as well as if the angles are winding clockwise or anti-clockwise. With the default settings
  * it renders as a complete circle. By changing the angles you can create other arc shapes,
  * such as half-circles.
- * 
+ *
  * Arcs also have an `iterations` property and corresponding `setIterations` method. This allows
  * you to control how smooth the shape renders in WebGL, by controlling the number of iterations
  * that take place during construction.
@@ -40,8 +40,8 @@ var Shape = require('../Shape');
  * @param {number} [x=0] - The horizontal position of this Game Object in the world.
  * @param {number} [y=0] - The vertical position of this Game Object in the world.
  * @param {number} [radius=128] - The radius of the arc.
- * @param {integer} [startAngle=0] - The start angle of the arc, in degrees.
- * @param {integer} [endAngle=360] - The end angle of the arc, in degrees.
+ * @param {number} [startAngle=0] - The start angle of the arc, in degrees.
+ * @param {number} [endAngle=360] - The end angle of the arc, in degrees.
  * @param {boolean} [anticlockwise=false] - The winding order of the start and end angles.
  * @param {number} [fillColor] - The color the arc will be filled with, i.e. 0xff0000 for red.
  * @param {number} [fillAlpha] - The alpha the arc will be filled with. You can also set the alpha of the overall Shape using its `alpha` property.
@@ -71,7 +71,7 @@ var Arc = new Class({
          * Private internal value. Holds the start angle in degrees.
          *
          * @name Phaser.GameObjects.Arc#_startAngle
-         * @type {integer}
+         * @type {number}
          * @private
          * @since 3.13.0
          */
@@ -81,7 +81,7 @@ var Arc = new Class({
          * Private internal value. Holds the end angle in degrees.
          *
          * @name Phaser.GameObjects.Arc#_endAngle
-         * @type {integer}
+         * @type {number}
          * @private
          * @since 3.13.0
          */
@@ -109,7 +109,9 @@ var Arc = new Class({
         this._iterations = 0.01;
 
         this.setPosition(x, y);
-        this.setSize(this.geom.radius, this.geom.radius);
+
+        var diameter = this.geom.radius * 2;
+        this.setSize(diameter, diameter);
 
         if (fillColor !== undefined)
         {
@@ -164,6 +166,9 @@ var Arc = new Class({
         {
             this.geom.radius = value;
 
+            var diameter = value * 2;
+            this.setSize(diameter, diameter);
+            this.updateDisplayOrigin();
             this.updateData();
         }
 
@@ -173,7 +178,7 @@ var Arc = new Class({
      * The start angle of the arc, in degrees.
      *
      * @name Phaser.GameObjects.Arc#startAngle
-     * @type {integer}
+     * @type {number}
      * @since 3.13.0
      */
     startAngle: {
@@ -196,7 +201,7 @@ var Arc = new Class({
      * The end angle of the arc, in degrees.
      *
      * @name Phaser.GameObjects.Arc#endAngle
-     * @type {integer}
+     * @type {number}
      * @since 3.13.0
      */
     endAngle: {
@@ -244,7 +249,7 @@ var Arc = new Class({
      *
      * @method Phaser.GameObjects.Arc#setRadius
      * @since 3.13.0
-     * 
+     *
      * @param {number} value - The value to set the radius to.
      *
      * @return {this} This Game Object instance.
@@ -264,7 +269,7 @@ var Arc = new Class({
      *
      * @method Phaser.GameObjects.Arc#setIterations
      * @since 3.13.0
-     * 
+     *
      * @param {number} value - The value to set the iterations to.
      *
      * @return {this} This Game Object instance.
@@ -284,8 +289,8 @@ var Arc = new Class({
      *
      * @method Phaser.GameObjects.Arc#setStartAngle
      * @since 3.13.0
-     * 
-     * @param {integer} value - The value to set the starting angle to.
+     *
+     * @param {number} value - The value to set the starting angle to.
      *
      * @return {this} This Game Object instance.
      */
@@ -307,8 +312,8 @@ var Arc = new Class({
      *
      * @method Phaser.GameObjects.Arc#setEndAngle
      * @since 3.13.0
-     * 
-     * @param {integer} value - The value to set the ending angle to.
+     *
+     * @param {number} value - The value to set the ending angle to.
      *
      * @return {this} This Game Object instance.
      */
@@ -343,8 +348,8 @@ var Arc = new Class({
         var endAngle = DegToRad(this._endAngle);
         var anticlockwise = this._anticlockwise;
 
-        var x = radius / 2;
-        var y = radius / 2;
+        var x = radius;
+        var y = radius;
 
         endAngle -= startAngle;
 

@@ -1,30 +1,35 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
+var BuildTilesetIndex = require('./parsers/tiled/BuildTilesetIndex');
 var Class = require('../utils/Class');
 var DegToRad = require('../math/DegToRad');
-var DynamicTilemapLayer = require('./dynamiclayer/DynamicTilemapLayer');
-var Extend = require('../utils/object/Extend');
 var Formats = require('./Formats');
+var GetFastValue = require('../utils/object/GetFastValue');
 var LayerData = require('./mapdata/LayerData');
+var ObjectHelper = require('./ObjectHelper');
+var ORIENTATION = require('./const/ORIENTATION_CONST');
 var Rotate = require('../math/Rotate');
 var SpliceOne = require('../utils/array/SpliceOne');
-var StaticTilemapLayer = require('./staticlayer/StaticTilemapLayer');
+var Sprite = require('../gameobjects/sprite/Sprite');
 var Tile = require('./Tile');
 var TilemapComponents = require('./components');
+var TilemapLayer = require('./TilemapLayer');
 var Tileset = require('./Tileset');
 
 /**
+ * A predicate, to test each element of the array.
+ *
  * @callback TilemapFilterCallback
  *
  * @param {Phaser.GameObjects.GameObject} value - An object found in the filtered area.
  * @param {number} index - The index of the object within the array.
  * @param {Phaser.GameObjects.GameObject[]} array - An array of all the objects found.
  *
- * @return {Phaser.GameObjects.GameObject} The object.
+ * @return {boolean} A value that coerces to `true` to keep the element, or to `false` otherwise.
  */
 
 /**
@@ -41,19 +46,50 @@ var Tileset = require('./Tileset');
  * @classdesc
  * A Tilemap is a container for Tilemap data. This isn't a display object, rather, it holds data
  * about the map and allows you to add tilesets and tilemap layers to it. A map can have one or
- * more tilemap layers (StaticTilemapLayer or DynamicTilemapLayer), which are the display
- * objects that actually render tiles.
+ * more tilemap layers, which are the display objects that actually render the tiles.
  *
- * The Tilemap data be parsed from a Tiled JSON file, a CSV file or a 2D array. Tiled is a free
+ * The Tilemap data can be parsed from a Tiled JSON file, a CSV file or a 2D array. Tiled is a free
  * software package specifically for creating tile maps, and is available from:
  * http://www.mapeditor.org
  *
- * A Tilemap has handy methods for getting & manipulating the tiles within a layer. You can only
- * use the methods that change tiles (e.g. removeTileAt) on a DynamicTilemapLayer.
+ * As of Phaser 3.50.0 the Tilemap API now supports the following types of map:
+ *
+ * 1) Orthogonal
+ * 2) Isometric
+ * 3) Hexagonal
+ * 4) Staggered
+ *
+ * Prior to this release, only orthogonal maps were supported.
+ *
+ * Another large change in 3.50 was the consolidation of Tilemap Layers. Previously, you created
+ * either a Static or Dynamic Tilemap Layer. However, as of 3.50 the features of both have been
+ * merged and the API simplified, so now there is just the single `TilemapLayer` class.
+ *
+ * A Tilemap has handy methods for getting and manipulating the tiles within a layer, allowing
+ * you to build or modify the tilemap data at runtime.
  *
  * Note that all Tilemaps use a base tile size to calculate dimensions from, but that a
- * StaticTilemapLayer or DynamicTilemapLayer may have its own unique tile size that overrides
- * it.
+ * TilemapLayer may have its own unique tile size that overrides this.
+ *
+ * As of Phaser 3.21.0, if your tilemap includes layer groups (a feature of Tiled 1.2.0+) these
+ * will be traversed and the following properties will impact children:
+ *
+ * - Opacity (blended with parent) and visibility (parent overrides child)
+ * - Vertical and horizontal offset
+ *
+ * The grouping hierarchy is not preserved and all layers will be flattened into a single array.
+ *
+ * Group layers are parsed during Tilemap construction but are discarded after parsing so dynamic
+ * layers will NOT continue to be affected by a parent.
+ *
+ * To avoid duplicate layer names, a layer that is a child of a group layer will have its parent
+ * group name prepended with a '/'.  For example, consider a group called 'ParentGroup' with a
+ * child called 'Layer 1'. In the Tilemap object, 'Layer 1' will have the name
+ * 'ParentGroup/Layer 1'.
+ *
+ * The Phaser Tiled Parser does **not** support the 'Collection of Images' feature for a Tileset.
+ * You must ensure all of your tiles are contained in a single tileset image file (per layer)
+ * and have this 'embedded' in the exported Tiled JSON map data.
  *
  * @class Tilemap
  * @memberof Phaser.Tilemaps
@@ -81,7 +117,7 @@ var Tilemap = new Class({
          * width.
          *
          * @name Phaser.Tilemaps.Tilemap#tileWidth
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.tileWidth = mapData.tileWidth;
@@ -91,7 +127,7 @@ var Tilemap = new Class({
          * tile height.
          *
          * @name Phaser.Tilemaps.Tilemap#tileHeight
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.tileHeight = mapData.tileHeight;
@@ -162,8 +198,11 @@ var Tilemap = new Class({
         /**
          * Map specific properties as specified in Tiled.
          *
+         * Depending on the version of Tiled and the JSON export used, this will be either
+         * an object or an array of objects. For Tiled 1.2.0+ maps, it will be an array.
+         *
          * @name Phaser.Tilemaps.Tilemap#properties
-         * @type {object}
+         * @type {object|object[]}
          * @since 3.0.0
          */
         this.properties = mapData.properties;
@@ -187,6 +226,7 @@ var Tilemap = new Class({
         this.heightInPixels = mapData.heightInPixels;
 
         /**
+         * A collection of Images, as parsed from Tiled map data.
          *
          * @name Phaser.Tilemaps.Tilemap#imageCollections
          * @type {Phaser.Tilemaps.ImageCollection[]}
@@ -213,6 +253,16 @@ var Tilemap = new Class({
         this.layers = mapData.layers;
 
         /**
+         * Master list of tiles -> x, y, index in tileset.
+         *
+         * @name Phaser.Tilemaps.Tilemap#tiles
+         * @type {array}
+         * @since 3.60.0
+         * @see Phaser.Tilemaps.Parsers.Tiled.BuildTilesetIndex
+         */
+        this.tiles = mapData.tiles;
+
+        /**
          * An array of Tilesets used in the map.
          *
          * @name Phaser.Tilemaps.Tilemap#tilesets
@@ -234,10 +284,41 @@ var Tilemap = new Class({
          * The index of the currently selected LayerData object.
          *
          * @name Phaser.Tilemaps.Tilemap#currentLayerIndex
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.currentLayerIndex = 0;
+
+        /**
+         * The length of the horizontal sides of the hexagon.
+         * Only used for hexagonal orientation Tilemaps.
+         *
+         * @name Phaser.Tilemaps.Tilemap#hexSideLength
+         * @type {number}
+         * @since 3.50.0
+         */
+        this.hexSideLength = mapData.hexSideLength;
+
+        var orientation = this.orientation;
+
+        /**
+         * Functions used to handle world to tile, and tile to world, conversion.
+         * Cached here for internal use by public methods such as `worldToTileXY`, etc.
+         *
+         * @name Phaser.Tilemaps.Tilemap#_convert
+         * @private
+         * @type {object}
+         * @since 3.50.0
+         */
+        this._convert = {
+            WorldToTileXY: TilemapComponents.GetWorldToTileXYFunction(orientation),
+            WorldToTileX: TilemapComponents.GetWorldToTileXFunction(orientation),
+            WorldToTileY: TilemapComponents.GetWorldToTileYFunction(orientation),
+            TileToWorldXY: TilemapComponents.GetTileToWorldXYFunction(orientation),
+            TileToWorldX: TilemapComponents.GetTileToWorldXFunction(orientation),
+            TileToWorldY: TilemapComponents.GetTileToWorldYFunction(orientation),
+            GetTileCorners: TilemapComponents.GetTileCornersFunction(orientation)
+        };
     },
 
     /**
@@ -258,14 +339,14 @@ var Tilemap = new Class({
      *
      * You can provide either an integer (0 to 3), or the string version of the order.
      *
-     * Calling this method _after_ creating Static or Dynamic Tilemap Layers will **not** automatically
+     * Calling this method _after_ creating Tilemap Layers will **not** automatically
      * update them to use the new render order. If you call this method after creating layers, use their
      * own `setRenderOrder` methods to change them as needed.
      *
      * @method Phaser.Tilemaps.Tilemap#setRenderOrder
      * @since 3.12.0
      *
-     * @param {(integer|string)} renderOrder - The render (draw) order value. Either an integer between 0 and 3, or a string: 'right-down', 'left-down', 'right-up' or 'left-up'.
+     * @param {(number|string)} renderOrder - The render (draw) order value. Either an integer between 0 and 3, or a string: 'right-down', 'left-down', 'right-up' or 'left-up'.
      *
      * @return {this} This Tilemap object.
      */
@@ -297,40 +378,44 @@ var Tilemap = new Class({
      * @param {string} tilesetName - The name of the tileset as specified in the map data.
      * @param {string} [key] - The key of the Phaser.Cache image used for this tileset. If
      * `undefined` or `null` it will look for an image with a key matching the tilesetName parameter.
-     * @param {integer} [tileWidth] - The width of the tile (in pixels) in the Tileset Image. If not
+     * @param {number} [tileWidth] - The width of the tile (in pixels) in the Tileset Image. If not
      * given it will default to the map's tileWidth value, or the tileWidth specified in the Tiled
      * JSON file.
-     * @param {integer} [tileHeight] - The height of the tiles (in pixels) in the Tileset Image. If
+     * @param {number} [tileHeight] - The height of the tiles (in pixels) in the Tileset Image. If
      * not given it will default to the map's tileHeight value, or the tileHeight specified in the
      * Tiled JSON file.
-     * @param {integer} [tileMargin] - The margin around the tiles in the sheet (in pixels). If not
+     * @param {number} [tileMargin] - The margin around the tiles in the sheet (in pixels). If not
      * specified, it will default to 0 or the value specified in the Tiled JSON file.
-     * @param {integer} [tileSpacing] - The spacing between each the tile in the sheet (in pixels).
+     * @param {number} [tileSpacing] - The spacing between each the tile in the sheet (in pixels).
      * If not specified, it will default to 0 or the value specified in the Tiled JSON file.
-     * @param {integer} [gid=0] - If adding multiple tilesets to a blank map, specify the starting
+     * @param {number} [gid=0] - If adding multiple tilesets to a blank map, specify the starting
      * GID this set will use here.
+     * @param {object} [tileOffset={x: 0, y: 0}] - Tile texture drawing offset.
+     * If not specified, it will default to {0, 0}
      *
      * @return {?Phaser.Tilemaps.Tileset} Returns the Tileset object that was created or updated, or null if it
      * failed.
      */
-    addTilesetImage: function (tilesetName, key, tileWidth, tileHeight, tileMargin, tileSpacing, gid)
+    addTilesetImage: function (tilesetName, key, tileWidth, tileHeight, tileMargin, tileSpacing, gid, tileOffset)
     {
         if (tilesetName === undefined) { return null; }
         if (key === undefined || key === null) { key = tilesetName; }
 
-        if (!this.scene.sys.textures.exists(key))
+        var textureManager = this.scene.sys.textures;
+
+        if (!textureManager.exists(key))
         {
-            console.warn('Invalid Tileset Image: ' + key);
+            console.warn('Texture key "%s" not found', key);
             return null;
         }
 
-        var texture = this.scene.sys.textures.get(key);
+        var texture = textureManager.get(key);
 
         var index = this.getTilesetIndex(tilesetName);
 
         if (index === null && this.format === Formats.TILED_JSON)
         {
-            console.warn('No data found for Tileset: ' + tilesetName);
+            console.warn('Tilemap has no tileset "%s". Its tilesets are %o', tilesetName, this.tilesets);
             return null;
         }
 
@@ -338,8 +423,16 @@ var Tilemap = new Class({
 
         if (tileset)
         {
-            tileset.setTileSize(tileWidth, tileHeight);
-            tileset.setSpacing(tileMargin, tileSpacing);
+            if (tileWidth || tileHeight)
+            {
+                tileset.setTileSize(tileWidth, tileHeight);
+            }
+
+            if (tileMargin || tileSpacing)
+            {
+                tileset.setSpacing(tileMargin, tileSpacing);
+            }
+
             tileset.setImage(texture);
 
             return tileset;
@@ -350,59 +443,17 @@ var Tilemap = new Class({
         if (tileMargin === undefined) { tileMargin = 0; }
         if (tileSpacing === undefined) { tileSpacing = 0; }
         if (gid === undefined) { gid = 0; }
+        if (tileOffset === undefined) { tileOffset = { x: 0, y: 0 }; }
 
-        tileset = new Tileset(tilesetName, gid, tileWidth, tileHeight, tileMargin, tileSpacing);
+        tileset = new Tileset(tilesetName, gid, tileWidth, tileHeight, tileMargin, tileSpacing, undefined, undefined, tileOffset);
 
         tileset.setImage(texture);
 
         this.tilesets.push(tileset);
 
+        this.tiles = BuildTilesetIndex(this);
+
         return tileset;
-    },
-
-    /**
-     * Turns the DynamicTilemapLayer associated with the given layer into a StaticTilemapLayer. If
-     * no layer specified, the map's current layer is used. This is useful if you want to manipulate
-     * a map at the start of a scene, but then make it non-manipulable and optimize it for speed.
-     * Note: the DynamicTilemapLayer passed in is destroyed, so make sure to store the value
-     * returned from this method if you want to manipulate the new StaticTilemapLayer.
-     *
-     * @method Phaser.Tilemaps.Tilemap#convertLayerToStatic
-     * @since 3.0.0
-     *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer)} [layer] - The name of the layer from Tiled, the
-     * index of the layer in the map, or a DynamicTilemapLayer.
-     *
-     * @return {?Phaser.Tilemaps.StaticTilemapLayer} Returns the new layer that was created, or null if it
-     * failed.
-     */
-    convertLayerToStatic: function (layer)
-    {
-        layer = this.getLayer(layer);
-
-        if (layer === null) { return null; }
-
-        var dynamicLayer = layer.tilemapLayer;
-
-        if (!dynamicLayer || !(dynamicLayer instanceof DynamicTilemapLayer))
-        {
-            return null;
-        }
-
-        var staticLayer = new StaticTilemapLayer(
-            dynamicLayer.scene,
-            dynamicLayer.tilemap,
-            dynamicLayer.layerIndex,
-            dynamicLayer.tileset,
-            dynamicLayer.x,
-            dynamicLayer.y
-        );
-
-        this.scene.sys.displayList.add(staticLayer);
-
-        dynamicLayer.destroy();
-
-        return staticLayer;
     },
 
     /**
@@ -415,22 +466,20 @@ var Tilemap = new Class({
      * @method Phaser.Tilemaps.Tilemap#copy
      * @since 3.0.0
      *
-     * @param {integer} srcTileX - The x coordinate of the area to copy from, in tiles, not pixels.
-     * @param {integer} srcTileY - The y coordinate of the area to copy from, in tiles, not pixels.
-     * @param {integer} width - The width of the area to copy, in tiles, not pixels.
-     * @param {integer} height - The height of the area to copy, in tiles, not pixels.
-     * @param {integer} destTileX - The x coordinate of the area to copy to, in tiles, not pixels.
-     * @param {integer} destTileY - The y coordinate of the area to copy to, in tiles, not pixels.
+     * @param {number} srcTileX - The x coordinate of the area to copy from, in tiles, not pixels.
+     * @param {number} srcTileY - The y coordinate of the area to copy from, in tiles, not pixels.
+     * @param {number} width - The width of the area to copy, in tiles, not pixels.
+     * @param {number} height - The height of the area to copy, in tiles, not pixels.
+     * @param {number} destTileX - The x coordinate of the area to copy to, in tiles, not pixels.
+     * @param {number} destTileY - The y coordinate of the area to copy to, in tiles, not pixels.
      * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
     copy: function (srcTileX, srcTileY, width, height, destTileX, destTileY, recalculateFaces, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'copy')) { return this; }
 
         if (layer !== null)
         {
@@ -450,30 +499,32 @@ var Tilemap = new Class({
     },
 
     /**
-     * Creates a new and empty DynamicTilemapLayer. The currently selected layer in the map is set to this new layer.
+     * Creates a new and empty Tilemap Layer. The currently selected layer in the map is set to this new layer.
      *
-     * @method Phaser.Tilemaps.Tilemap#createBlankDynamicLayer
+     * Prior to v3.50.0 this method was called `createBlankDynamicLayer`.
+     *
+     * @method Phaser.Tilemaps.Tilemap#createBlankLayer
      * @since 3.0.0
      *
      * @param {string} name - The name of this layer. Must be unique within the map.
      * @param {(string|string[]|Phaser.Tilemaps.Tileset|Phaser.Tilemaps.Tileset[])} tileset - The tileset, or an array of tilesets, used to render this layer. Can be a string or a Tileset object.
      * @param {number} [x=0] - The world x position where the top left of this layer will be placed.
      * @param {number} [y=0] - The world y position where the top left of this layer will be placed.
-     * @param {integer} [width] - The width of the layer in tiles. If not specified, it will default to the map's width.
-     * @param {integer} [height] - The height of the layer in tiles. If not specified, it will default to the map's height.
-     * @param {integer} [tileWidth] - The width of the tiles the layer uses for calculations. If not specified, it will default to the map's tileWidth.
-     * @param {integer} [tileHeight] - The height of the tiles the layer uses for calculations. If not specified, it will default to the map's tileHeight.
+     * @param {number} [width] - The width of the layer in tiles. If not specified, it will default to the map's width.
+     * @param {number} [height] - The height of the layer in tiles. If not specified, it will default to the map's height.
+     * @param {number} [tileWidth] - The width of the tiles the layer uses for calculations. If not specified, it will default to the map's tileWidth.
+     * @param {number} [tileHeight] - The height of the tiles the layer uses for calculations. If not specified, it will default to the map's tileHeight.
      *
-     * @return {?Phaser.Tilemaps.DynamicTilemapLayer} Returns the new layer was created, or null if it failed.
+     * @return {?Phaser.Tilemaps.TilemapLayer} Returns the new layer that was created, or `null` if it failed.
      */
-    createBlankDynamicLayer: function (name, tileset, x, y, width, height, tileWidth, tileHeight)
+    createBlankLayer: function (name, tileset, x, y, width, height, tileWidth, tileHeight)
     {
-        if (tileWidth === undefined) { tileWidth = tileset.tileWidth; }
-        if (tileHeight === undefined) { tileHeight = tileset.tileHeight; }
-        if (width === undefined) { width = this.width; }
-        if (height === undefined) { height = this.height; }
         if (x === undefined) { x = 0; }
         if (y === undefined) { y = 0; }
+        if (width === undefined) { width = this.width; }
+        if (height === undefined) { height = this.height; }
+        if (tileWidth === undefined) { tileWidth = this.tileWidth; }
+        if (tileHeight === undefined) { tileHeight = this.tileHeight; }
 
         var index = this.getLayerIndex(name);
 
@@ -488,7 +539,8 @@ var Tilemap = new Class({
             tileWidth: tileWidth,
             tileHeight: tileHeight,
             width: width,
-            height: height
+            height: height,
+            orientation: this.orientation
         });
 
         var row;
@@ -509,62 +561,7 @@ var Tilemap = new Class({
 
         this.currentLayerIndex = this.layers.length - 1;
 
-        var dynamicLayer = new DynamicTilemapLayer(this.scene, this, this.currentLayerIndex, tileset, x, y);
-
-        dynamicLayer.setRenderOrder(this.renderOrder);
-
-        this.scene.sys.displayList.add(dynamicLayer);
-
-        return dynamicLayer;
-    },
-
-    /**
-     * Creates a new DynamicTilemapLayer that renders the LayerData associated with the given
-     * `layerID`. The currently selected layer in the map is set to this new layer.
-     *
-     * The `layerID` is important. If you've created your map in Tiled then you can get this by
-     * looking in Tiled and looking at the layer name. Or you can open the JSON file it exports and
-     * look at the layers[].name value. Either way it must match.
-     *
-     * Unlike a static layer, a dynamic layer can be modified. See DynamicTilemapLayer for more
-     * information.
-     *
-     * @method Phaser.Tilemaps.Tilemap#createDynamicLayer
-     * @since 3.0.0
-     *
-     * @param {(integer|string)} layerID - The layer array index value, or if a string is given, the layer name from Tiled.
-     * @param {(string|string[]|Phaser.Tilemaps.Tileset|Phaser.Tilemaps.Tileset[])} tileset - The tileset, or an array of tilesets, used to render this layer. Can be a string or a Tileset object.
-     * @param {number} x - The x position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
-     * @param {number} y - The y position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
-     *
-     * @return {?Phaser.Tilemaps.DynamicTilemapLayer} Returns the new layer was created, or null if it failed.
-     */
-    createDynamicLayer: function (layerID, tileset, x, y)
-    {
-        var index = this.getLayerIndex(layerID);
-
-        if (index === null)
-        {
-            console.warn('Invalid Tilemap Layer ID: ' + layerID);
-            return null;
-        }
-
-        var layerData = this.layers[index];
-
-        // Check for an associated static or dynamic tilemap layer
-        if (layerData.tilemapLayer)
-        {
-            console.warn('Tilemap Layer ID already exists:' + layerID);
-            return null;
-        }
-
-        this.currentLayerIndex = index;
-
-        //  Default the x/y position to match Tiled layer offset, if it exists.
-        if (x === undefined && this.layers[index].x) { x = this.layers[index].x; }
-        if (y === undefined && this.layers[index].y) { y = this.layers[index].y; }
-
-        var layer = new DynamicTilemapLayer(this.scene, this, index, tileset, x, y);
+        var layer = new TilemapLayer(this.scene, this, this.currentLayerIndex, tileset, x, y);
 
         layer.setRenderOrder(this.renderOrder);
 
@@ -574,79 +571,323 @@ var Tilemap = new Class({
     },
 
     /**
-     * Creates a Sprite for every object matching the given gid in the map data. All properties from
-     * the map data objectgroup are copied into the `spriteConfig`, so you can use this as an easy
-     * way to configure Sprite properties from within the map editor. For example giving an object a
-     * property of alpha: 0.5 in the map editor will duplicate that when the Sprite is created.
+     * Creates a new Tilemap Layer that renders the LayerData associated with the given
+     * `layerID`. The currently selected layer in the map is set to this new layer.
      *
-     * Custom object properties not sharing names with the Sprite's own properties are copied to the
-     * Sprite's {@link Phaser.GameObjects.Sprite#data data store}.
+     * The `layerID` is important. If you've created your map in Tiled then you can get this by
+     * looking in Tiled and looking at the layer name. Or you can open the JSON file it exports and
+     * look at the layers[].name value. Either way it must match.
+     *
+     * Prior to v3.50.0 this method was called `createDynamicLayer`.
+     *
+     * @method Phaser.Tilemaps.Tilemap#createLayer
+     * @since 3.0.0
+     *
+     * @param {(number|string)} layerID - The layer array index value, or if a string is given, the layer name from Tiled.
+     * @param {(string|string[]|Phaser.Tilemaps.Tileset|Phaser.Tilemaps.Tileset[])} tileset - The tileset, or an array of tilesets, used to render this layer. Can be a string or a Tileset object.
+     * @param {number} [x=0] - The x position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
+     * @param {number} [y=0] - The y position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
+     *
+     * @return {?Phaser.Tilemaps.TilemapLayer} Returns the new layer was created, or null if it failed.
+     */
+    createLayer: function (layerID, tileset, x, y)
+    {
+        var index = this.getLayerIndex(layerID);
+
+        if (index === null)
+        {
+            console.warn('Invalid Tilemap Layer ID: ' + layerID);
+
+            if (typeof layerID === 'string')
+            {
+                console.warn('Valid tilelayer names: %o', this.getTileLayerNames());
+            }
+
+            return null;
+        }
+
+        var layerData = this.layers[index];
+
+        // Check for an associated tilemap layer
+        if (layerData.tilemapLayer)
+        {
+            console.warn('Tilemap Layer ID already exists:' + layerID);
+            return null;
+        }
+
+        this.currentLayerIndex = index;
+
+        //  Default the x/y position to match Tiled layer offset, if it exists.
+
+        if (x === undefined)
+        {
+            x = layerData.x;
+        }
+
+        if (y === undefined)
+        {
+            y = layerData.y;
+        }
+
+        var layer = new TilemapLayer(this.scene, this, index, tileset, x, y);
+
+        layer.setRenderOrder(this.renderOrder);
+
+        this.scene.sys.displayList.add(layer);
+
+        return layer;
+    },
+
+    /**
+     * This method will iterate through all of the objects defined in a Tiled Object Layer and then
+     * convert the matching results into Phaser Game Objects (by default, Sprites)
+     *
+     * Objects are matched on one of 4 criteria: The Object ID, the Object GID, the Object Name, or the Object Type.
+     *
+     * Within Tiled, Object IDs are unique per Object. Object GIDs, however, are shared by all objects
+     * using the same image. Finally, Object Names and Types are strings and the same name can be used on multiple
+     * Objects in Tiled, they do not have to be unique; Names are specific to Objects while Types can be inherited
+     * from Object GIDs using the same image.
+     *
+     * You set the configuration parameter accordingly, based on which type of criteria you wish
+     * to match against. For example, to convert all items on an Object Layer with a `gid` of 26:
+     *
+     * ```javascript
+     * createFromObjects(layerName, {
+     *   gid: 26
+     * });
+     * ```
+     *
+     * Or, to convert objects with the name 'bonus':
+     *
+     * ```javascript
+     * createFromObjects(layerName, {
+     *   name: 'bonus'
+     * });
+     * ```
+     *
+     * Or, to convert an object with a specific id:
+     *
+     * ```javascript
+     * createFromObjects(layerName, {
+     *   id: 9
+     * });
+     * ```
+     *
+     * You should only specify either `id`, `gid`, `name`, `type`, or none of them. Do not add more than
+     * one criteria to your config. If you do not specify any criteria, then _all_ objects in the
+     * Object Layer will be converted.
+     *
+     * By default this method will convert Objects into {@link Phaser.GameObjects.Sprite} instances, but you can override
+     * this by providing your own class type:
+     *
+     * ```javascript
+     * createFromObjects(layerName, {
+     *   gid: 26,
+     *   classType: Coin
+     * });
+     * ```
+     *
+     * This will convert all Objects with a gid of 26 into your custom `Coin` class. You can pass
+     * any class type here, but it _must_ extend {@link Phaser.GameObjects.GameObject} as its base class.
+     * Your class will always be passed 1 parameter: `scene`, which is a reference to either the Scene
+     * specified in the config object or, if not given, the Scene to which this Tilemap belongs. The
+     * class must have {@link Phaser.GameObjects.Components.Transform#setPosition setPosition} and
+     * {@link Phaser.GameObjects.Components.Texture#setTexture setTexture} methods.
+     *
+     * This method will set the following Tiled Object properties on the new Game Object:
+     *
+     * - `flippedHorizontal` as `flipX`
+     * - `flippedVertical` as `flipY`
+     * - `height` as `displayHeight`
+     * - `name`
+     * - `rotation`
+     * - `visible`
+     * - `width` as `displayWidth`
+     * - `x`, adjusted for origin
+     * - `y`, adjusted for origin
+     *
+     * Additionally, this method will set Tiled Object custom properties
+     *
+     * - on the Game Object, if it has the same property name and a value that isn't `undefined`; or
+     * - on the Game Object's {@link Phaser.GameObjects.GameObject#data data store} otherwise.
+     *
+     * For example, a Tiled Object with custom properties `{ alpha: 0.5, gold: 1 }` will be created as a Game
+     * Object with an `alpha` value of 0.5 and a `data.values.gold` value of 1.
+     *
+     * When `useTileset` is `true` (the default), Tile Objects will inherit the texture and any tile properties
+     * from the tileset, and the local tile ID will be used as the texture frame. For the frame selection to work
+     * you need to load the tileset texture as a spritesheet so its frame names match the local tile IDs.
+     *
+     * For instance, a tileset tile
+     *
+     * ```
+     * { id: 3, type: 'treadmill', speed: 4 }
+     * ```
+     *
+     * with gid 19 and an object
+     *
+     * ```
+     * { id: 7, gid: 19, speed: 5, rotation: 90 }
+     * ```
+     *
+     * will be interpreted as
+     *
+     * ```
+     * { id: 7, gid: 19, speed: 5, rotation: 90, type: 'treadmill', texture: '[the tileset texture]', frame: 3 }
+     * ```
+     *
+     * You can suppress this behavior by setting the boolean `ignoreTileset` for each `config` that should ignore
+     * object gid tilesets.
+     *
+     * You can set a `container` property in the config. If given, the new Game Object will be added to
+     * the Container or Layer instance instead of the Scene.
+     *
+     * You can set named texture-`key` and texture-`frame` properties, which will be set on the new Game Object.
+     *
+     * Finally, you can provide an array of config objects, to convert multiple types of object in
+     * a single call:
+     *
+     * ```javascript
+     * createFromObjects(layerName, [
+     *   {
+     *     gid: 26,
+     *     classType: Coin
+     *   },
+     *   {
+     *     id: 9,
+     *     classType: BossMonster
+     *   },
+     *   {
+     *     name: 'lava',
+     *     classType: LavaTile
+     *   },
+     *   {
+     *     type: 'endzone',
+     *     classType: Phaser.GameObjects.Zone
+     *   }
+     * ]);
+     * ```
+     *
+     * The signature of this method changed significantly in v3.60.0. Prior to this, it did not take config objects.
      *
      * @method Phaser.Tilemaps.Tilemap#createFromObjects
      * @since 3.0.0
      *
-     * @param {string} name - The name of the object layer (from Tiled) to create Sprites from.
-     * @param {(integer|string)} id - Either the id (object), gid (tile object) or name (object or
-     * tile object) from Tiled. Ids are unique in Tiled, but a gid is shared by all tile objects
-     * with the same graphic. The same name can be used on multiple objects.
-     * @param {SpriteConfig} spriteConfig - The config object to pass into the Sprite creator (i.e.
-     * scene.make.sprite).
-     * @param {Phaser.Scene} [scene=the scene the map is within] - The Scene to create the Sprites within.
+     * @param {string} objectLayerName - The name of the Tiled object layer to create the Game Objects from.
+     * @param {Phaser.Types.Tilemaps.CreateFromObjectLayerConfig|Phaser.Types.Tilemaps.CreateFromObjectLayerConfig[]} config - A CreateFromObjects configuration object, or an array of them.
+     * @param {boolean} [useTileset=true] - True if objects that set gids should also search the underlying tile for properties and data.
      *
-     * @return {Phaser.GameObjects.Sprite[]} An array of the Sprites that were created.
+     * @return {Phaser.GameObjects.GameObject[]} An array containing the Game Objects that were created. Empty if invalid object layer, or no matching id/gid/name was found.
      */
-    createFromObjects: function (name, id, spriteConfig, scene)
+    createFromObjects: function (objectLayerName, config, useTileset)
     {
-        if (spriteConfig === undefined) { spriteConfig = {}; }
-        if (scene === undefined) { scene = this.scene; }
+        if (useTileset === undefined) { useTileset = true; }
 
-        var objectLayer = this.getObjectLayer(name);
+        var results = [];
+
+        var objectLayer = this.getObjectLayer(objectLayerName);
+
         if (!objectLayer)
         {
-            console.warn('Cannot create from object. Invalid objectgroup name given: ' + name);
-            return;
+            console.warn('createFromObjects: Invalid objectLayerName given: ' + objectLayerName);
+
+            return results;
+        }
+
+        var objectHelper = new ObjectHelper(useTileset ? this.tilesets : undefined);
+
+        if (!Array.isArray(config))
+        {
+            config = [ config ];
         }
 
         var objects = objectLayer.objects;
-        var sprites = [];
 
-        for (var i = 0; i < objects.length; i++)
+        for (var c = 0; c < config.length; c++)
         {
-            var found = false;
-            var obj = objects[i];
+            var singleConfig = config[c];
 
-            if (obj.gid !== undefined && typeof id === 'number' && obj.gid === id ||
-                obj.id !== undefined && typeof id === 'number' && obj.id === id ||
-                obj.name !== undefined && typeof id === 'string' && obj.name === id)
+            var id = GetFastValue(singleConfig, 'id', null);
+            var gid = GetFastValue(singleConfig, 'gid', null);
+            var name = GetFastValue(singleConfig, 'name', null);
+            var type = GetFastValue(singleConfig, 'type', null);
+            objectHelper.enabled = !GetFastValue(singleConfig, 'ignoreTileset', null);
+
+            var obj;
+            var toConvert = [];
+
+            //  Sweep to get all the objects we want to convert in this pass
+            for (var s = 0; s < objects.length; s++)
             {
-                found = true;
+                obj = objects[s];
+
+                if (
+                    (id === null && gid === null && name === null && type === null) ||
+                    (id !== null && obj.id === id) ||
+                    (gid !== null && obj.gid === gid) ||
+                    (name !== null && obj.name === name) ||
+                    (type !== null && objectHelper.getTypeIncludingTile(obj) === type)
+                )
+                {
+                    toConvert.push(obj);
+                }
             }
 
-            if (found)
+            //  Now let's convert them ...
+
+            var classType = GetFastValue(singleConfig, 'classType', Sprite);
+            var scene = GetFastValue(singleConfig, 'scene', this.scene);
+            var container = GetFastValue(singleConfig, 'container', null);
+            var texture = GetFastValue(singleConfig, 'key', null);
+            var frame = GetFastValue(singleConfig, 'frame', null);
+
+            for (var i = 0; i < toConvert.length; i++)
             {
-                var config = Extend({}, spriteConfig, obj.properties);
+                obj = toConvert[i];
 
-                config.x = obj.x;
-                config.y = obj.y;
+                var sprite = new classType(scene);
 
-                var sprite = this.scene.make.sprite(config);
+                sprite.setName(obj.name);
+                sprite.setPosition(obj.x, obj.y);
+                objectHelper.setTextureAndFrame(sprite, texture, frame, obj);
 
-                sprite.name = obj.name;
+                if (obj.width)
+                {
+                    sprite.displayWidth = obj.width;
+                }
 
-                if (obj.width) { sprite.displayWidth = obj.width; }
-                if (obj.height) { sprite.displayHeight = obj.height; }
+                if (obj.height)
+                {
+                    sprite.displayHeight = obj.height;
+                }
 
-                // Origin is (0, 1) in Tiled, so find the offset that matches the Sprite's origin.
+                if (this.orientation === ORIENTATION.ISOMETRIC)
+                {
+                    var isometricRatio = this.tileWidth / this.tileHeight;
+                    var isometricPosition = {
+                        x: sprite.x - sprite.y,
+                        y: (sprite.x + sprite.y) / isometricRatio
+                    };
+
+                    sprite.x = isometricPosition.x;
+                    sprite.y = isometricPosition.y;
+                }
+
+                //  Origin is (0, 1) for tile objects or (0, 0) for other objects in Tiled, so find the offset that matches the Sprites origin.
+                //  Do not offset objects with zero dimensions (e.g. points).
                 var offset = {
-                    x: sprite.originX * sprite.displayWidth,
-                    y: (sprite.originY - 1) * sprite.displayHeight
+                    x: sprite.originX * obj.width,
+                    y: (sprite.originY - (obj.gid ? 1 : 0)) * obj.height
                 };
 
-                // If the object is rotated, then the origin offset also needs to be rotated.
+                //  If the object is rotated, then the origin offset also needs to be rotated.
                 if (obj.rotation)
                 {
                     var angle = DegToRad(obj.rotation);
+
                     Rotate(offset, angle);
+
                     sprite.rotation = angle;
                 }
 
@@ -658,42 +899,62 @@ var Tilemap = new Class({
                     sprite.setFlip(obj.flippedHorizontal, obj.flippedVertical);
                 }
 
-                if (!obj.visible) { sprite.visible = false; }
-
-                for (var key in obj.properties)
+                if (!obj.visible)
                 {
-                    if (sprite.hasOwnProperty(key))
-                    {
-                        continue;
-                    }
-
-                    sprite.setData(key, obj.properties[key]);
+                    sprite.visible = false;
                 }
 
-                sprites.push(sprite);
+                objectHelper.setPropertiesFromTiledObject(sprite, obj);
+
+                if (container)
+                {
+                    container.add(sprite);
+                }
+                else
+                {
+                    scene.add.existing(sprite);
+                }
+
+                results.push(sprite);
             }
         }
 
-        return sprites;
+        return results;
     },
 
     /**
-     * Creates a Sprite for every object matching the given tile indexes in the layer. You can
+     * Creates a Sprite for every tile matching the given tile indexes in the layer. You can
      * optionally specify if each tile will be replaced with a new tile after the Sprite has been
-     * created. This is useful if you want to lay down special tiles in a level that are converted to
+     * created. Set this value to -1 if you want to just remove the tile after conversion.
+     *
+     * This is useful if you want to lay down special tiles in a level that are converted to
      * Sprites, but want to replace the tile itself with a floor tile or similar once converted.
+     *
+     * The following features were added in Phaser v3.80:
+     *
+     * By default, Phaser Sprites have their origin set to 0.5 x 0.5. If you don't specify a new
+     * origin in the spriteConfig, then it will adjust the sprite positions by half the tile size,
+     * to position them accurately on the map.
+     *
+     * When the Sprite is created it will copy the following properties from the tile:
+     *
+     * 'rotation', 'flipX', 'flipY', 'alpha', 'visible' and 'tint'.
+     *
+     * The spriteConfig also has a special property called `useSpriteSheet`. If this is set to
+     * `true` and you have loaded the tileset as a sprite sheet (not an image), then it will
+     * set the Sprite key and frame to match the sprite texture and tile index.
      *
      * @method Phaser.Tilemaps.Tilemap#createFromTiles
      * @since 3.0.0
      *
-     * @param {(integer|array)} indexes - The tile index, or array of indexes, to create Sprites from.
-     * @param {(integer|array)} replacements - The tile index, or array of indexes, to change a converted
+     * @param {(number|array)} indexes - The tile index, or array of indexes, to create Sprites from.
+     * @param {?(number|array)} replacements - The tile index, or array of indexes, to change a converted
      * tile to. Set to `null` to leave the tiles unchanged. If an array is given, it is assumed to be a
      * one-to-one mapping with the indexes array.
-     * @param {SpriteConfig} spriteConfig - The config object to pass into the Sprite creator (i.e. scene.make.sprite).
-     * @param {Phaser.Scene} [scene=scene the map is within] - The Scene to create the Sprites within.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Types.GameObjects.Sprite.SpriteConfig} [spriteConfig] - The config object to pass into the Sprite creator (i.e. scene.make.sprite).
+     * @param {Phaser.Scene} [scene] - The Scene to create the Sprites within.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.GameObjects.Sprite[]} Returns an array of Tiles, or null if the layer given was invalid.
      */
@@ -707,76 +968,6 @@ var Tilemap = new Class({
     },
 
     /**
-     * Creates a new StaticTilemapLayer that renders the LayerData associated with the given
-     * `layerID`. The currently selected layer in the map is set to this new layer.
-     *
-     * The `layerID` is important. If you've created your map in Tiled then you can get this by
-     * looking in Tiled and looking at the layer name. Or you can open the JSON file it exports and
-     * look at the layers[].name value. Either way it must match.
-     *
-     * It's important to remember that a static layer cannot be modified. See StaticTilemapLayer for
-     * more information.
-     *
-     * @method Phaser.Tilemaps.Tilemap#createStaticLayer
-     * @since 3.0.0
-     *
-     * @param {(integer|string)} layerID - The layer array index value, or if a string is given, the layer name from Tiled.
-     * @param {(string|string[]|Phaser.Tilemaps.Tileset|Phaser.Tilemaps.Tileset[])} tileset - The tileset, or an array of tilesets, used to render this layer. Can be a string or a Tileset object.
-     * @param {number} [x=0] - The x position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
-     * @param {number} [y=0] - The y position to place the layer in the world. If not specified, it will default to the layer offset from Tiled or 0.
-     *
-     * @return {?Phaser.Tilemaps.StaticTilemapLayer} Returns the new layer was created, or null if it failed.
-     */
-    createStaticLayer: function (layerID, tileset, x, y)
-    {
-        var index = this.getLayerIndex(layerID);
-
-        if (index === null)
-        {
-            console.warn('Invalid Tilemap Layer ID: ' + layerID);
-            return null;
-        }
-
-        var layerData = this.layers[index];
-
-        //  Check for an associated static or dynamic tilemap layer
-        if (layerData.tilemapLayer)
-        {
-            console.warn('Tilemap Layer ID already exists:' + layerID);
-            return null;
-        }
-
-        this.currentLayerIndex = index;
-
-        //  Default the x/y position to match Tiled layer offset, if it exists.
-        if (x === undefined && this.layers[index].x) { x = this.layers[index].x; }
-        if (y === undefined && this.layers[index].y) { y = this.layers[index].y; }
-
-        var layer = new StaticTilemapLayer(this.scene, this, index, tileset, x, y);
-
-        layer.setRenderOrder(this.renderOrder);
-
-        this.scene.sys.displayList.add(layer);
-
-        return layer;
-    },
-
-    /**
-     * Removes all layer data from this Tilemap and nulls the scene reference. This will destroy any
-     * StaticTilemapLayers or DynamicTilemapLayers that have been linked to LayerData.
-     *
-     * @method Phaser.Tilemaps.Tilemap#destroy
-     * @since 3.0.0
-     */
-    destroy: function ()
-    {
-        this.removeAllLayers();
-        this.tilesets.length = 0;
-        this.objects.length = 0;
-        this.scene = undefined;
-    },
-
-    /**
      * Sets the tiles in the given rectangular area (in tile coordinates) of the layer with the
      * specified index. Tiles will be set to collide if the given index is a colliding index.
      * Collision information in the region will be recalculated.
@@ -787,23 +978,23 @@ var Tilemap = new Class({
      * @method Phaser.Tilemaps.Tilemap#fill
      * @since 3.0.0
      *
-     * @param {integer} index - The tile index to fill the area with.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
+     * @param {number} index - The tile index to fill the area with.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
      * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
     fill: function (index, tileX, tileY, width, height, recalculateFaces, layer)
     {
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
-
-        if (this._isStaticCall(layer, 'fill')) { return this; }
 
         TilemapComponents.Fill(index, tileX, tileY, width, height, recalculateFaces, layer);
 
@@ -812,7 +1003,7 @@ var Tilemap = new Class({
 
     /**
      * For each object in the given object layer, run the given filter callback function. Any
-     * objects that pass the filter test (i.e. where the callback returns true) will returned as a
+     * objects that pass the filter test (i.e. where the callback returns true) will be returned in a
      * new array. Similar to Array.prototype.Filter in vanilla JS.
      *
      * @method Phaser.Tilemaps.Tilemap#filterObjects
@@ -822,7 +1013,7 @@ var Tilemap = new Class({
      * @param {TilemapFilterCallback} callback - The callback. Each object in the given area will be passed to this callback as the first and only parameter.
      * @param {object} [context] - The context under which the callback should be run.
      *
-     * @return {?Phaser.GameObjects.GameObject[]} An array of object that match the search, or null if the objectLayer given was invalid.
+     * @return {?Phaser.Types.Tilemaps.TiledObject[]} An array of object that match the search, or null if the objectLayer given was invalid.
      */
     filterObjects: function (objectLayer, callback, context)
     {
@@ -855,12 +1046,12 @@ var Tilemap = new Class({
      * callback as the first and only parameter. The callback should return true for tiles that pass the
      * filter.
      * @param {object} [context] - The context under which the callback should be run.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area to filter.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area to filter.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area to filter.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area to filter.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile[]} Returns an array of Tiles, or null if the layer given was invalid.
      */
@@ -884,10 +1075,10 @@ var Tilemap = new Class({
      * @method Phaser.Tilemaps.Tilemap#findByIndex
      * @since 3.0.0
      *
-     * @param {integer} index - The tile index value to search for.
-     * @param {integer} [skip=0] - The number of times to skip a matching tile before returning.
+     * @param {number} index - The tile index value to search for.
+     * @param {number} [skip=0] - The number of times to skip a matching tile before returning.
      * @param {boolean} [reverse=false] - If true it will scan the layer in reverse, starting at the bottom-right. Otherwise it scans from the top-left.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tiles, or null if the layer given was invalid.
      */
@@ -912,7 +1103,7 @@ var Tilemap = new Class({
      * @param {TilemapFindCallback} callback - The callback. Each object in the given area will be passed to this callback as the first and only parameter.
      * @param {object} [context] - The context under which the callback should be run.
      *
-     * @return {?Phaser.GameObjects.GameObject} An object that matches the search, or null if no object found.
+     * @return {?Phaser.Types.Tilemaps.TiledObject} An object that matches the search, or null if no object found.
      */
     findObject: function (objectLayer, callback, context)
     {
@@ -943,12 +1134,12 @@ var Tilemap = new Class({
      *
      * @param {FindTileCallback} callback - The callback. Each tile in the given area will be passed to this callback as the first and only parameter.
      * @param {object} [context] - The context under which the callback should be run.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area to search.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area to search.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The Tile layer to run the search on. If not provided will use the current layer.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area to search.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area to search.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The Tile layer to run the search on. If not provided will use the current layer.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tiles, or null if the layer given was invalid.
      */
@@ -972,12 +1163,12 @@ var Tilemap = new Class({
      *
      * @param {EachTileCallback} callback - The callback. Each tile in the given area will be passed to this callback as the first and only parameter.
      * @param {object} [context] - The context under which the callback should be run.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area to search.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area to search.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The Tile layer to run the search on. If not provided will use the current layer.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area to search.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area to search.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The Tile layer to run the search on. If not provided will use the current layer.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
@@ -1000,11 +1191,32 @@ var Tilemap = new Class({
      *
      * @param {string} name - The name of the image to get.
      *
-     * @return {integer} The index of the image in this tilemap, or null if not found.
+     * @return {number} The index of the image in this tilemap, or null if not found.
      */
     getImageIndex: function (name)
     {
         return this.getIndex(this.images, name);
+    },
+
+    /**
+     * Return a list of all valid imagelayer names loaded in this Tilemap.
+     *
+     * @method Phaser.Tilemaps.Tilemap#getImageLayerNames
+     * @since 3.21.0
+     *
+     * @return {string[]} Array of valid imagelayer names / IDs loaded into this Tilemap.
+     */
+    getImageLayerNames: function ()
+    {
+        if (!this.images || !Array.isArray(this.images))
+        {
+            return [];
+        }
+
+        return this.images.map(function (image)
+        {
+            return image.name;
+        });
     },
 
     /**
@@ -1033,17 +1245,14 @@ var Tilemap = new Class({
     },
 
     /**
-     * Gets the LayerData from this.layers that is associated with `layer`, or null if an invalid
-     * `layer` is given.
+     * Gets the LayerData from `this.layers` that is associated with the given `layer`, or null if the layer is invalid.
      *
      * @method Phaser.Tilemaps.Tilemap#getLayer
      * @since 3.0.0
      *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The name of the
-     * layer from Tiled, the index of the layer in the map, a DynamicTilemapLayer or a
-     * StaticTilemapLayer. If not given will default to the maps current layer index.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The name of the layer from Tiled, the index of the layer in the map or Tilemap Layer. If not given will default to the maps current layer index.
      *
-     * @return {Phaser.Tilemaps.LayerData} The corresponding LayerData within this.layers.
+     * @return {?Phaser.Tilemaps.LayerData} The corresponding `LayerData` within `this.layers`, or null.
      */
     getLayer: function (layer)
     {
@@ -1053,15 +1262,14 @@ var Tilemap = new Class({
     },
 
     /**
-     * Gets the ObjectLayer from this.objects that has the given `name`, or null if no ObjectLayer
-     * is found with that name.
+     * Gets the ObjectLayer from `this.objects` that has the given `name`, or null if no ObjectLayer is found with that name.
      *
      * @method Phaser.Tilemaps.Tilemap#getObjectLayer
      * @since 3.0.0
      *
      * @param {string} [name] - The name of the object layer from Tiled.
      *
-     * @return {?Phaser.Tilemaps.ObjectLayer} The corresponding ObjectLayer within this.objects or null.
+     * @return {?Phaser.Tilemaps.ObjectLayer} The corresponding `ObjectLayer` within `this.objects`, or null.
      */
     getObjectLayer: function (name)
     {
@@ -1071,17 +1279,36 @@ var Tilemap = new Class({
     },
 
     /**
+     * Return a list of all valid objectgroup names loaded in this Tilemap.
+     *
+     * @method Phaser.Tilemaps.Tilemap#getObjectLayerNames
+     * @since 3.21.0
+     *
+     * @return {string[]} Array of valid objectgroup names / IDs loaded into this Tilemap.
+     */
+    getObjectLayerNames: function ()
+    {
+        if (!this.objects || !Array.isArray(this.objects))
+        {
+            return [];
+        }
+
+        return this.objects.map(function (object)
+        {
+            return object.name;
+        });
+    },
+
+    /**
      * Gets the LayerData index of the given `layer` within this.layers, or null if an invalid
      * `layer` is given.
      *
      * @method Phaser.Tilemaps.Tilemap#getLayerIndex
      * @since 3.0.0
      *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The name of the
-     * layer from Tiled, the index of the layer in the map, a DynamicTilemapLayer or a
-     * StaticTilemapLayer. If not given will default to the map's current layer index.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The name of the layer from Tiled, the index of the layer in the map or a Tilemap Layer. If not given will default to the map's current layer index.
      *
-     * @return {integer} The LayerData index within this.layers.
+     * @return {number} The LayerData index within this.layers.
      */
     getLayerIndex: function (layer)
     {
@@ -1097,7 +1324,7 @@ var Tilemap = new Class({
         {
             return layer;
         }
-        else if (layer instanceof StaticTilemapLayer || layer instanceof DynamicTilemapLayer)
+        else if (layer instanceof TilemapLayer && layer.tilemap === this)
         {
             return layer.layerIndex;
         }
@@ -1116,7 +1343,7 @@ var Tilemap = new Class({
      *
      * @param {string} name - The name of the layer to get.
      *
-     * @return {integer} The LayerData index within this.layers.
+     * @return {number} The LayerData index within this.layers.
      */
     getLayerIndexByName: function (name)
     {
@@ -1125,15 +1352,16 @@ var Tilemap = new Class({
 
     /**
      * Gets a tile at the given tile coordinates from the given layer.
-     * If no layer specified, the map's current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#getTileAt
      * @since 3.0.0
      *
-     * @param {integer} tileX - X position to get the tile from (given in tile units, not pixels).
-     * @param {integer} tileY - Y position to get the tile from (given in tile units, not pixels).
-     * @param {boolean} [nonNull=false] - If true getTile won't return null for empty tiles, but a Tile object with an index of -1.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - X position to get the tile from (given in tile units, not pixels).
+     * @param {number} tileY - Y position to get the tile from (given in tile units, not pixels).
+     * @param {boolean} [nonNull=false] - For empty tiles, return a Tile object with an index of -1 instead of null.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tile, or null if the layer given was invalid.
      */
@@ -1148,16 +1376,17 @@ var Tilemap = new Class({
 
     /**
      * Gets a tile at the given world coordinates from the given layer.
-     * If no layer specified, the map's current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#getTileAtWorldXY
      * @since 3.0.0
      *
      * @param {number} worldX - X position to get the tile from (given in pixels)
      * @param {number} worldY - Y position to get the tile from (given in pixels)
-     * @param {boolean} [nonNull=false] - If true, function won't return null for empty tiles, but a Tile object with an index of -1.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [nonNull=false] - For empty tiles, return a Tile object with an index of -1 instead of null.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tile, or null if the layer given was invalid.
      */
@@ -1166,23 +1395,45 @@ var Tilemap = new Class({
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
-        
+
         return TilemapComponents.GetTileAtWorldXY(worldX, worldY, nonNull, camera, layer);
     },
 
     /**
+     * Return a list of all valid tilelayer names loaded in this Tilemap.
+     *
+     * @method Phaser.Tilemaps.Tilemap#getTileLayerNames
+     * @since 3.21.0
+     *
+     * @return {string[]} Array of valid tilelayer names / IDs loaded into this Tilemap.
+     */
+    getTileLayerNames: function ()
+    {
+        if (!this.layers || !Array.isArray(this.layers))
+        {
+            return [];
+        }
+
+        return this.layers.map(function (layer)
+        {
+            return layer.name;
+        });
+    },
+
+    /**
      * Gets the tiles in the given rectangular area (in tile coordinates) of the layer.
-     * If no layer specified, the maps current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#getTilesWithin
      * @since 3.0.0
      *
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile[]} Returns an array of Tiles, or null if the layer given was invalid.
      */
@@ -1198,15 +1449,16 @@ var Tilemap = new Class({
     /**
      * Gets the tiles that overlap with the given shape in the given layer. The shape must be a Circle,
      * Line, Rectangle or Triangle. The shape should be in world coordinates.
-     * If no layer specified, the maps current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#getTilesWithinShape
      * @since 3.0.0
      *
      * @param {(Phaser.Geom.Circle|Phaser.Geom.Line|Phaser.Geom.Rectangle|Phaser.Geom.Triangle)} shape - A shape in world (pixel) coordinates
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when factoring in which tiles to return.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when factoring in which tiles to return.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile[]} Returns an array of Tiles, or null if the layer given was invalid.
      */
@@ -1221,7 +1473,8 @@ var Tilemap = new Class({
 
     /**
      * Gets the tiles in the given rectangular area (in world coordinates) of the layer.
-     * If no layer specified, the maps current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#getTilesWithinWorldXY
      * @since 3.0.0
@@ -1230,9 +1483,9 @@ var Tilemap = new Class({
      * @param {number} worldY - The world y coordinate for the top-left of the area.
      * @param {number} width - The width of the area.
      * @param {number} height - The height of the area.
-     * @param {Phaser.Tilemaps.Types.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when factoring in which tiles to return.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Types.Tilemaps.FilteringOptions} [filteringOptions] - Optional filters to apply when getting the tiles.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when factoring in which tiles to return.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile[]} Returns an array of Tiles, or null if the layer given was invalid.
      */
@@ -1271,7 +1524,7 @@ var Tilemap = new Class({
      *
      * @param {string} name - The name of the Tileset to get.
      *
-     * @return {integer} The Tileset index within this.tilesets.
+     * @return {number} The Tileset index within this.tilesets.
      */
     getTilesetIndex: function (name)
     {
@@ -1282,14 +1535,14 @@ var Tilemap = new Class({
      * Checks if there is a tile at the given location (in tile coordinates) in the given layer. Returns
      * false if there is no tile or if the tile at that location has an index of -1.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#hasTileAt
      * @since 3.0.0
      *
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?boolean} Returns a boolean, or null if the layer given was invalid.
      */
@@ -1306,15 +1559,15 @@ var Tilemap = new Class({
      * Checks if there is a tile at the given location (in world coordinates) in the given layer. Returns
      * false if there is no tile or if the tile at that location has an index of -1.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#hasTileAtWorldXY
      * @since 3.0.0
      *
      * @param {number} worldX - The x coordinate, in pixels.
      * @param {number} worldY - The y coordinate, in pixels.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when factoring in which tiles to return.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when factoring in which tiles to return.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?boolean} Returns a boolean, or null if the layer given was invalid.
      */
@@ -1353,26 +1606,24 @@ var Tilemap = new Class({
      * location. If you pass in an index, only the index at the specified location will be changed.
      * Collision information will be recalculated at the specified location.
      *
-     * If no layer specified, the maps current layer is used.
-     *
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#putTileAt
      * @since 3.0.0
      *
-     * @param {(integer|Phaser.Tilemaps.Tile)} tile - The index of this tile to set or a Tile object.
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(number|Phaser.Tilemaps.Tile)} tile - The index of this tile to set or a Tile object.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {boolean} [recalculateFaces] - `true` if the faces data should be recalculated.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tile, or null if the layer given was invalid or the coordinates were out of bounds.
      */
     putTileAt: function (tile, tileX, tileY, recalculateFaces, layer)
     {
-        layer = this.getLayer(layer);
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
 
-        if (this._isStaticCall(layer, 'putTileAt')) { return null; }
+        layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
@@ -1385,26 +1636,25 @@ var Tilemap = new Class({
      * specified location. If you pass in an index, only the index at the specified location will be
      * changed. Collision information will be recalculated at the specified location.
      *
-     * If no layer specified, the maps current layer is used. This
-     * cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#putTileAtWorldXY
      * @since 3.0.0
      *
-     * @param {(integer|Phaser.Tilemaps.Tile)} tile - The index of this tile to set or a Tile object.
+     * @param {(number|Phaser.Tilemaps.Tile)} tile - The index of this tile to set or a Tile object.
      * @param {number} worldX - The x coordinate, in pixels.
      * @param {number} worldY - The y coordinate, in pixels.
-     * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [recalculateFaces] - `true` if the faces data should be recalculated.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tile, or null if the layer given was invalid.
      */
     putTileAtWorldXY: function (tile, worldX, worldY, recalculateFaces, camera, layer)
     {
-        layer = this.getLayer(layer);
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
 
-        if (this._isStaticCall(layer, 'putTileAtWorldXY')) { return null; }
+        layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
@@ -1418,25 +1668,24 @@ var Tilemap = new Class({
      * index at the specified location will be changed. Collision information will be recalculated
      * within the region tiles were changed.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#putTilesAt
      * @since 3.0.0
      *
-     * @param {(integer[]|integer[][]|Phaser.Tilemaps.Tile[]|Phaser.Tilemaps.Tile[][])} tile - A row (array) or grid (2D array) of Tiles or tile indexes to place.
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(number[]|number[][]|Phaser.Tilemaps.Tile[]|Phaser.Tilemaps.Tile[][])} tile - A row (array) or grid (2D array) of Tiles or tile indexes to place.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {boolean} [recalculateFaces] - `true` if the faces data should be recalculated.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
     putTilesAt: function (tilesArray, tileX, tileY, recalculateFaces, layer)
     {
-        layer = this.getLayer(layer);
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
 
-        if (this._isStaticCall(layer, 'putTilesAt')) { return this; }
+        layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
@@ -1447,31 +1696,28 @@ var Tilemap = new Class({
 
     /**
      * Randomizes the indexes of a rectangular region of tiles (in tile coordinates) within the
-     * specified layer. Each tile will recieve a new index. If an array of indexes is passed in, then
+     * specified layer. Each tile will receive a new index. If an array of indexes is passed in, then
      * those will be used for randomly assigning new tile indexes. If an array is not provided, the
      * indexes found within the region (excluding -1) will be used for randomly assigning new tile
      * indexes. This method only modifies tile indexes and does not change collision information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#randomize
      * @since 3.0.0
      *
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {integer[]} [indexes] - An array of indexes to randomly draw from during randomization.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {number[]} [indexes] - An array of indexes to randomly draw from during randomization.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
     randomize: function (tileX, tileY, width, height, indexes, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'randomize')) { return this; }
 
         if (layer === null) { return null; }
 
@@ -1485,14 +1731,14 @@ var Tilemap = new Class({
      * faces are used internally for optimizing collisions against tiles. This method is mostly used
      * internally to optimize recalculating faces when only one tile has been changed.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#calculateFacesAt
      * @since 3.0.0
      *
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
@@ -1512,16 +1758,16 @@ var Tilemap = new Class({
      * layer. Interesting faces are used internally for optimizing collisions against tiles. This method
      * is mostly used internally.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#calculateFacesWithin
      * @since 3.0.0
      *
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
@@ -1538,13 +1784,13 @@ var Tilemap = new Class({
 
     /**
      * Removes the given TilemapLayer from this Tilemap without destroying it.
-     * 
-     * If no layer specified, the map's current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#removeLayer
      * @since 3.17.0
      *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to be removed.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to be removed.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
@@ -1555,6 +1801,14 @@ var Tilemap = new Class({
         if (index !== null)
         {
             SpliceOne(this.layers, index);
+
+            for (var i = index; i < this.layers.length; i++)
+            {
+                if (this.layers[i].tilemapLayer)
+                {
+                    this.layers[i].tilemapLayer.layerIndex--;
+                }
+            }
 
             if (this.currentLayerIndex === index)
             {
@@ -1571,13 +1825,13 @@ var Tilemap = new Class({
 
     /**
      * Destroys the given TilemapLayer and removes it from this Tilemap.
-     * 
-     * If no layer specified, the map's current layer is used.
+     *
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#destroyLayer
      * @since 3.17.0
      *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to be destroyed.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to be destroyed.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Returns this, or null if the layer given was invalid.
      */
@@ -1589,7 +1843,7 @@ var Tilemap = new Class({
         {
             layer = this.layers[index];
 
-            layer.destroy();
+            layer.tilemapLayer.destroy();
 
             SpliceOne(this.layers, index);
 
@@ -1607,19 +1861,17 @@ var Tilemap = new Class({
     },
 
     /**
-     * Removes all layers from this Tilemap and destroys any associated StaticTilemapLayers or
-     * DynamicTilemapLayers.
+     * Removes all Tilemap Layers from this Tilemap and calls `destroy` on each of them.
      *
      * @method Phaser.Tilemaps.Tilemap#removeAllLayers
      * @since 3.0.0
      *
-     * @return {Phaser.Tilemaps.Tilemap} This Tilemap object.
+     * @return {this} This Tilemap object.
      */
     removeAllLayers: function ()
     {
         var layers = this.layers;
 
-        // Destroy any StaticTilemapLayers or DynamicTilemapLayers that are stored in LayerData
         for (var i = 0; i < layers.length; i++)
         {
             if (layers[i].tilemapLayer)
@@ -1638,14 +1890,12 @@ var Tilemap = new Class({
     /**
      * Removes the given Tile, or an array of Tiles, from the layer to which they belong,
      * and optionally recalculates the collision information.
-     * 
-     * This cannot be applied to Tiles that belong to Static Tilemap Layers.
      *
      * @method Phaser.Tilemaps.Tilemap#removeTile
      * @since 3.17.0
      *
      * @param {(Phaser.Tilemaps.Tile|Phaser.Tilemaps.Tile[])} tiles - The Tile to remove, or an array of Tiles.
-     * @param {integer} [replaceIndex=-1] - After removing the Tile, insert a brand new Tile into its location with the given index. Leave as -1 to just remove the tile.
+     * @param {number} [replaceIndex=-1] - After removing the Tile, insert a brand new Tile into its location with the given index. Leave as -1 to just remove the tile.
      * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
      *
      * @return {Phaser.Tilemaps.Tile[]} Returns an array of Tiles that were removed.
@@ -1678,28 +1928,27 @@ var Tilemap = new Class({
     },
 
     /**
-     * Removes the tile at the given tile coordinates in the specified layer and updates the layer's
-     * collision information.
+     * Removes the tile at the given tile coordinates in the specified layer and updates the layers collision information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#removeTileAt
      * @since 3.0.0
      *
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {boolean} [replaceWithNull=true] - If true, this will replace the tile at the specified location with null instead of a Tile with an index of -1.
-     * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {boolean} [replaceWithNull] - If `true` (the default), this will replace the tile at the specified location with null instead of a Tile with an index of -1.
+     * @param {boolean} [recalculateFaces] - If `true` (the default), the faces data will be recalculated.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns the Tile that was removed, or null if the layer given was invalid.
      */
     removeTileAt: function (tileX, tileY, replaceWithNull, recalculateFaces, layer)
     {
-        layer = this.getLayer(layer);
+        if (replaceWithNull === undefined) { replaceWithNull = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
 
-        if (this._isStaticCall(layer, 'removeTileAt')) { return null; }
+        layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
@@ -1707,29 +1956,28 @@ var Tilemap = new Class({
     },
 
     /**
-     * Removes the tile at the given world coordinates in the specified layer and updates the layer's
-     * collision information.
+     * Removes the tile at the given world coordinates in the specified layer and updates the layers collision information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#removeTileAtWorldXY
      * @since 3.0.0
      *
      * @param {number} worldX - The x coordinate, in pixels.
      * @param {number} worldY - The y coordinate, in pixels.
-     * @param {boolean} [replaceWithNull=true] - If true, this will replace the tile at the specified location with null instead of a Tile with an index of -1.
-     * @param {boolean} [recalculateFaces=true] - `true` if the faces data should be recalculated.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [replaceWithNull] - If `true` (the default), this will replace the tile at the specified location with null instead of a Tile with an index of -1.
+     * @param {boolean} [recalculateFaces] - If `true` (the default), the faces data will be recalculated.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tile} Returns a Tile, or null if the layer given was invalid.
      */
     removeTileAtWorldXY: function (worldX, worldY, replaceWithNull, recalculateFaces, camera, layer)
     {
-        layer = this.getLayer(layer);
+        if (replaceWithNull === undefined) { replaceWithNull = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
 
-        if (this._isStaticCall(layer, 'removeTileAtWorldXY')) { return null; }
+        layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
@@ -1737,19 +1985,21 @@ var Tilemap = new Class({
     },
 
     /**
-     * Draws a debug representation of the layer to the given Graphics. This is helpful when you want to
+     * Draws a debug representation of the layer to the given Graphics object. This is helpful when you want to
      * get a quick idea of which of your tiles are colliding and which have interesting faces. The tiles
      * are drawn starting at (0, 0) in the Graphics, allowing you to place the debug representation
      * wherever you want on the screen.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
+     *
+     * **Note:** This method currently only works with orthogonal tilemap layers.
      *
      * @method Phaser.Tilemaps.Tilemap#renderDebug
      * @since 3.0.0
      *
      * @param {Phaser.GameObjects.Graphics} graphics - The target Graphics object to draw upon.
-     * @param {Phaser.Tilemaps.Types.StyleConfig} styleConfig - An object specifying the colors to use for the debug drawing.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Types.Tilemaps.StyleConfig} [styleConfig] - An object specifying the colors to use for the debug drawing.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
@@ -1759,14 +2009,17 @@ var Tilemap = new Class({
 
         if (layer === null) { return null; }
 
-        TilemapComponents.RenderDebug(graphics, styleConfig, layer);
+        if (this.orientation === ORIENTATION.ORTHOGONAL)
+        {
+            TilemapComponents.RenderDebug(graphics, styleConfig, layer);
+        }
 
         return this;
     },
 
     /**
      * Draws a debug representation of all layers within this Tilemap to the given Graphics object.
-     * 
+     *
      * This is helpful when you want to get a quick idea of which of your tiles are colliding and which
      * have interesting faces. The tiles are drawn starting at (0, 0) in the Graphics, allowing you to
      * place the debug representation wherever you want on the screen.
@@ -1775,16 +2028,14 @@ var Tilemap = new Class({
      * @since 3.17.0
      *
      * @param {Phaser.GameObjects.Graphics} graphics - The target Graphics object to draw upon.
-     * @param {Phaser.Tilemaps.Types.StyleConfig} styleConfig - An object specifying the colors to use for the debug drawing.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {Phaser.Types.Tilemaps.StyleConfig} [styleConfig] - An object specifying the colors to use for the debug drawing.
      *
-     * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
+     * @return {this} This Tilemap instance.
      */
     renderDebugFull: function (graphics, styleConfig)
     {
         var layers = this.layers;
 
-        // Destroy any StaticTilemapLayers or DynamicTilemapLayers that are stored in LayerData
         for (var i = 0; i < layers.length; i++)
         {
             TilemapComponents.RenderDebug(graphics, styleConfig, layers[i]);
@@ -1798,27 +2049,24 @@ var Tilemap = new Class({
      * `findIndex` and updates their index to match `newIndex`. This only modifies the index and does
      * not change collision information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#replaceByIndex
      * @since 3.0.0
      *
-     * @param {integer} findIndex - The index of the tile to search for.
-     * @param {integer} newIndex - The index of the tile to replace it with.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} findIndex - The index of the tile to search for.
+     * @param {number} newIndex - The index of the tile to replace it with.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     replaceByIndex: function (findIndex, newIndex, tileX, tileY, width, height, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'replaceByIndex')) { return this; }
 
         if (layer === null) { return null; }
 
@@ -1832,25 +2080,30 @@ var Tilemap = new Class({
      * single numeric index or an array of indexes: [2, 3, 15, 20]. The `collides` parameter controls if
      * collision will be enabled (true) or disabled (false).
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setCollision
      * @since 3.0.0
      *
-     * @param {(integer|array)} indexes - Either a single tile index, or an array of tile indexes.
-     * @param {boolean} [collides=true] - If true it will enable collision. If false it will clear collision.
-     * @param {boolean} [recalculateFaces=true] - Whether or not to recalculate the tile faces after the update.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(number|array)} indexes - Either a single tile index, or an array of tile indexes.
+     * @param {boolean} [collides] - If true it will enable collision. If false it will clear collision.
+     * @param {boolean} [recalculateFaces] - Whether or not to recalculate the tile faces after the update.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [updateLayer=true] - If true, updates the current tiles on the layer. Set to false if no tiles have been placed for significant performance boost.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
-    setCollision: function (indexes, collides, recalculateFaces, layer)
+    setCollision: function (indexes, collides, recalculateFaces, layer, updateLayer)
     {
+        if (collides === undefined) { collides = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+        if (updateLayer === undefined) { updateLayer = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
-        TilemapComponents.SetCollision(indexes, collides, recalculateFaces, layer);
+        TilemapComponents.SetCollision(indexes, collides, recalculateFaces, layer, updateLayer);
 
         return this;
     },
@@ -1861,21 +2114,24 @@ var Tilemap = new Class({
      * collision for tiles 10, 11, 12, 13 and 14. The `collides` parameter controls if collision will be
      * enabled (true) or disabled (false).
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setCollisionBetween
      * @since 3.0.0
      *
-     * @param {integer} start - The first index of the tile to be set for collision.
-     * @param {integer} stop - The last index of the tile to be set for collision.
-     * @param {boolean} [collides=true] - If true it will enable collision. If false it will clear collision.
-     * @param {boolean} [recalculateFaces=true] - Whether or not to recalculate the tile faces after the update.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} start - The first index of the tile to be set for collision.
+     * @param {number} stop - The last index of the tile to be set for collision.
+     * @param {boolean} [collides] - If true it will enable collision. If false it will clear collision.
+     * @param {boolean} [recalculateFaces] - Whether or not to recalculate the tile faces after the update.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     setCollisionBetween: function (start, stop, collides, recalculateFaces, layer)
     {
+        if (collides === undefined) { collides = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
@@ -1894,20 +2150,23 @@ var Tilemap = new Class({
      * also use an array of values, e.g. `{ types: ["stone", "lava", "sand" ] }`. If a tile has a
      * "types" property that matches any of those values, its collision flag will be updated.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setCollisionByProperty
      * @since 3.0.0
      *
      * @param {object} properties - An object with tile properties and corresponding values that should be checked.
-     * @param {boolean} [collides=true] - If true it will enable collision. If false it will clear collision.
-     * @param {boolean} [recalculateFaces=true] - Whether or not to recalculate the tile faces after the update.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [collides] - If true it will enable collision. If false it will clear collision.
+     * @param {boolean} [recalculateFaces] - Whether or not to recalculate the tile faces after the update.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     setCollisionByProperty: function (properties, collides, recalculateFaces, layer)
     {
+        if (collides === undefined) { collides = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
@@ -1920,22 +2179,25 @@ var Tilemap = new Class({
     /**
      * Sets collision on all tiles in the given layer, except for tiles that have an index specified in
      * the given array. The `collides` parameter controls if collision will be enabled (true) or
-     * disabled (false).
+     * disabled (false). Tile indexes not currently in the layer are not affected.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setCollisionByExclusion
      * @since 3.0.0
      *
-     * @param {integer[]} indexes - An array of the tile indexes to not be counted for collision.
-     * @param {boolean} [collides=true] - If true it will enable collision. If false it will clear collision.
-     * @param {boolean} [recalculateFaces=true] - Whether or not to recalculate the tile faces after the update.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number[]} indexes - An array of the tile indexes to not be counted for collision.
+     * @param {boolean} [collides] - If true it will enable collision. If false it will clear collision.
+     * @param {boolean} [recalculateFaces] - Whether or not to recalculate the tile faces after the update.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     setCollisionByExclusion: function (indexes, collides, recalculateFaces, layer)
     {
+        if (collides === undefined) { collides = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
@@ -1946,24 +2208,27 @@ var Tilemap = new Class({
     },
 
     /**
-     * Sets collision on the tiles within a layer by checking each tile's collision group data
+     * Sets collision on the tiles within a layer by checking each tiles collision group data
      * (typically defined in Tiled within the tileset collision editor). If any objects are found within
-     * a tile's collision group, the tile's colliding information will be set. The `collides` parameter
+     * a tiles collision group, the tiles colliding information will be set. The `collides` parameter
      * controls if collision will be enabled (true) or disabled (false).
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setCollisionFromCollisionGroup
      * @since 3.0.0
      *
-     * @param {boolean} [collides=true] - If true it will enable collision. If false it will clear collision.
-     * @param {boolean} [recalculateFaces=true] - Whether or not to recalculate the tile faces after the update.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [collides] - If true it will enable collision. If false it will clear collision.
+     * @param {boolean} [recalculateFaces] - Whether or not to recalculate the tile faces after the update.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     setCollisionFromCollisionGroup: function (collides, recalculateFaces, layer)
     {
+        if (collides === undefined) { collides = true; }
+        if (recalculateFaces === undefined) { recalculateFaces = true; }
+
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
@@ -1977,17 +2242,17 @@ var Tilemap = new Class({
      * Sets a global collision callback for the given tile index within the layer. This will affect all
      * tiles on this layer that have the same index. If a callback is already set for the tile index it
      * will be replaced. Set the callback to null to remove it. If you want to set a callback for a tile
-     * at a specific location on the map then see setTileLocationCallback.
+     * at a specific location on the map then see `setTileLocationCallback`.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setTileIndexCallback
      * @since 3.0.0
      *
-     * @param {(integer|array)} indexes - Either a single tile index, or an array of tile indexes to have a collision callback set for.
+     * @param {(number|number[])} indexes - Either a single tile index, or an array of tile indexes to have a collision callback set for. All values should be integers.
      * @param {function} callback - The callback that will be invoked when the tile is collided with.
      * @param {object} callbackContext - The context under which the callback is called.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
@@ -2003,22 +2268,22 @@ var Tilemap = new Class({
     },
 
     /**
-     * Sets a collision callback for the given rectangular area (in tile coordindates) within the layer.
+     * Sets a collision callback for the given rectangular area (in tile coordinates) within the layer.
      * If a callback is already set for the tile index it will be replaced. Set the callback to null to
      * remove it.
      *
-     * If no layer specified, the map's current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#setTileLocationCallback
      * @since 3.0.0
      *
-     * @param {integer} tileX - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} tileY - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} width - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} height - How many tiles tall from the `tileY` index the area will be.
+     * @param {number} tileX - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} tileY - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} width - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} height - How many tiles tall from the `tileY` index the area will be.
      * @param {function} callback - The callback that will be invoked when the tile is collided with.
      * @param {object} [callbackContext] - The context under which the callback is called.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
@@ -2039,11 +2304,9 @@ var Tilemap = new Class({
      * @method Phaser.Tilemaps.Tilemap#setLayer
      * @since 3.0.0
      *
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The name of the
-     * layer from Tiled, the index of the layer in the map, a DynamicTilemapLayer or a
-     * StaticTilemapLayer. If not given will default to the map's current layer index.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The name of the layer from Tiled, the index of the layer in the map or a TilemapLayer. If not given will default to the maps current layer index.
      *
-     * @return {Phaser.Tilemaps.Tilemap} This Tilemap object.
+     * @return {this} This Tilemap object.
      */
     setLayer: function (layer)
     {
@@ -2064,10 +2327,10 @@ var Tilemap = new Class({
      * @method Phaser.Tilemaps.Tilemap#setBaseTileSize
      * @since 3.0.0
      *
-     * @param {integer} tileWidth - The width of the tiles the map uses for calculations.
-     * @param {integer} tileHeight - The height of the tiles the map uses for calculations.
+     * @param {number} tileWidth - The width of the tiles the map uses for calculations.
+     * @param {number} tileHeight - The height of the tiles the map uses for calculations.
      *
-     * @return {Phaser.Tilemaps.Tilemap} This Tilemap object.
+     * @return {this} This Tilemap object.
      */
     setBaseTileSize: function (tileWidth, tileHeight)
     {
@@ -2076,7 +2339,7 @@ var Tilemap = new Class({
         this.widthInPixels = this.width * tileWidth;
         this.heightInPixels = this.height * tileHeight;
 
-        // Update the base tile size on all layers & tiles
+        //  Update the base tile size on all layers & tiles
         for (var i = 0; i < this.layers.length; i++)
         {
             this.layers[i].baseTileWidth = tileWidth;
@@ -2104,20 +2367,18 @@ var Tilemap = new Class({
     },
 
     /**
-     * Sets the tile size for a specific `layer`. Note: this does not necessarily match the map's
+     * Sets the tile size for a specific `layer`. Note: this does not necessarily match the maps
      * tileWidth and tileHeight for all layers. This will set the tile size for the layer and any
      * tiles the layer has.
      *
      * @method Phaser.Tilemaps.Tilemap#setLayerTileSize
      * @since 3.0.0
      *
-     * @param {integer} tileWidth - The width of the tiles (in pixels) in the layer.
-     * @param {integer} tileHeight - The height of the tiles (in pixels) in the layer.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The name of the
-     * layer from Tiled, the index of the layer in the map, a DynamicTilemapLayer or a
-     * StaticTilemapLayer. If not given will default to the map's current layer index.
+     * @param {number} tileWidth - The width of the tiles (in pixels) in the layer.
+     * @param {number} tileHeight - The height of the tiles (in pixels) in the layer.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The name of the layer from Tiled, the index of the layer in the map or a TilemapLayer. If not given will default to the maps current layer index.
      *
-     * @return {Phaser.Tilemaps.Tilemap} This Tilemap object.
+     * @return {this} This Tilemap object.
      */
     setLayerTileSize: function (tileWidth, tileHeight, layer)
     {
@@ -2154,25 +2415,22 @@ var Tilemap = new Class({
      * appear to have changed! This method only modifies tile indexes and does not change collision
      * information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#shuffle
      * @since 3.0.0
      *
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     shuffle: function (tileX, tileY, width, height, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'shuffle')) { return this; }
 
         if (layer === null) { return null; }
 
@@ -2186,27 +2444,24 @@ var Tilemap = new Class({
      * `indexA` and swaps then with `indexB`. This only modifies the index and does not change collision
      * information.
      *
-     * If no layer specified, the maps current layer is used.
-     * This cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#swapByIndex
      * @since 3.0.0
      *
-     * @param {integer} tileA - First tile index.
-     * @param {integer} tileB - Second tile index.
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileA - First tile index.
+     * @param {number} tileB - Second tile index.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
     swapByIndex: function (indexA, indexB, tileX, tileY, width, height, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'swapByIndex')) { return this; }
 
         if (layer === null) { return null; }
 
@@ -2219,14 +2474,14 @@ var Tilemap = new Class({
      * Converts from tile X coordinates (tile units) to world X coordinates (pixels), factoring in the
      * layers position, scale and scroll.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#tileToWorldX
      * @since 3.0.0
      *
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?number} Returns a number, or null if the layer given was invalid.
      */
@@ -2236,32 +2491,31 @@ var Tilemap = new Class({
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.TileToWorldX(tileX, camera, layer);
+        return this._convert.TileToWorldX(tileX, camera, layer);
     },
 
     /**
      * Converts from tile Y coordinates (tile units) to world Y coordinates (pixels), factoring in the
      * layers position, scale and scroll.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#tileToWorldY
      * @since 3.0.0
      *
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer
-     * to use. If not given the current layer is used.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?number} Returns a number, or null if the layer given was invalid.
      */
-    tileToWorldY: function (tileX, camera, layer)
+    tileToWorldY: function (tileY, camera, layer)
     {
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.TileToWorldY(tileX, camera, layer);
+        return this._convert.TileToWorldY(tileY, camera, layer);
     },
 
     /**
@@ -2269,26 +2523,59 @@ var Tilemap = new Class({
      * layers position, scale and scroll. This will return a new Vector2 object or update the given
      * `point` object.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#tileToWorldXY
      * @since 3.0.0
      *
-     * @param {integer} tileX - The x coordinate, in tiles, not pixels.
-     * @param {integer} tileY - The y coordinate, in tiles, not pixels.
-     * @param {Phaser.Math.Vector2} [point] - A Vector2 to store the coordinates in. If not given a new Vector2 is created.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {Phaser.Math.Vector2} [vec2] - A Vector2 to store the coordinates in. If not given a new Vector2 is created.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
-     * @return {?Phaser.Math.Vector2} Returns a point, or null if the layer given was invalid.
+     * @return {?Phaser.Math.Vector2} Returns a Vector2, or null if the layer given was invalid.
      */
-    tileToWorldXY: function (tileX, tileY, point, camera, layer)
+    tileToWorldXY: function (tileX, tileY, vec2, camera, layer)
     {
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.TileToWorldXY(tileX, tileY, point, camera, layer);
+        return this._convert.TileToWorldXY(tileX, tileY, vec2, camera, layer);
+    },
+
+    /**
+     * Returns an array of Vector2s where each entry corresponds to the corner of the requested tile.
+     *
+     * The `tileX` and `tileY` parameters are in tile coordinates, not world coordinates.
+     *
+     * The corner coordinates are in world space, having factored in TilemapLayer scale, position
+     * and the camera, if given.
+     *
+     * The size of the array will vary based on the orientation of the map. For example an
+     * orthographic map will return an array of 4 vectors, where-as a hexagonal map will,
+     * of course, return an array of 6 corner vectors.
+     *
+     * If no layer is specified, the maps current layer is used.
+     *
+     * @method Phaser.Tilemaps.Tilemap#getTileCorners
+     * @since 3.60.0
+     *
+     * @param {number} tileX - The x coordinate, in tiles, not pixels.
+     * @param {number} tileY - The y coordinate, in tiles, not pixels.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     *
+     * @return {?Phaser.Math.Vector2[]} Returns an array of Vector2s, or null if the layer given was invalid.
+     */
+    getTileCorners: function (tileX, tileY, camera, layer)
+    {
+        layer = this.getLayer(layer);
+
+        if (layer === null) { return null; }
+
+        return this._convert.GetTileCorners(tileX, tileY, camera, layer);
     },
 
     /**
@@ -2303,31 +2590,26 @@ var Tilemap = new Class({
      *  { index: 26, weight: 0.5 }  // Probability of index 27 would be 0.5 / 8
      * ]
      *
-     * The probability of any index being choose is (the index's weight) / (sum of all weights). This
+     * The probability of any index being picked is (the indexs weight) / (sum of all weights). This
      * method only modifies tile indexes and does not change collision information.
      *
-     * If no layer specified, the map's current layer is used. This
-     * cannot be applied to StaticTilemapLayers.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#weightedRandomize
      * @since 3.0.0
      *
-     * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
-     * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
-     * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
-     * @param {object[]} [weightedIndexes] - An array of objects to randomly draw from during
-     * randomization. They should be in the form: { index: 0, weight: 4 } or
-     * { index: [0, 1], weight: 4 } if you wish to draw from multiple tile indexes.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {object[]} weightedIndexes - An array of objects to randomly draw from during randomization. They should be in the form: { index: 0, weight: 4 } or { index: [0, 1], weight: 4 } if you wish to draw from multiple tile indexes.
+     * @param {number} [tileX] - The left most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [tileY] - The top most tile index (in tile coordinates) to use as the origin of the area.
+     * @param {number} [width] - How many tiles wide from the `tileX` index the area will be.
+     * @param {number} [height] - How many tiles tall from the `tileY` index the area will be.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?Phaser.Tilemaps.Tilemap} Return this Tilemap object, or null if the layer given was invalid.
      */
-    weightedRandomize: function (tileX, tileY, width, height, weightedIndexes, layer)
+    weightedRandomize: function (weightedIndexes, tileX, tileY, width, height, layer)
     {
         layer = this.getLayer(layer);
-
-        if (this._isStaticCall(layer, 'weightedRandomize')) { return this; }
 
         if (layer === null) { return null; }
 
@@ -2340,16 +2622,19 @@ var Tilemap = new Class({
      * Converts from world X coordinates (pixels) to tile X coordinates (tile units), factoring in the
      * layers position, scale and scroll.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
+     *
+     * You cannot call this method for Isometric or Hexagonal tilemaps as they require
+     * both `worldX` and `worldY` values to determine the correct tile, instead you
+     * should use the `worldToTileXY` method.
      *
      * @method Phaser.Tilemaps.Tilemap#worldToTileX
      * @since 3.0.0
      *
      * @param {number} worldX - The x coordinate to be converted, in pixels, not tiles.
-     * @param {boolean} [snapToFloor=true] - Whether or not to round the tile coordinate down to the nearest integer.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer
-     * to use. If not given the current layer is used.
+     * @param {boolean} [snapToFloor] - Whether or not to round the tile coordinate down to the nearest integer.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?number} Returns a number, or null if the layer given was invalid.
      */
@@ -2359,22 +2644,26 @@ var Tilemap = new Class({
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.WorldToTileX(worldX, snapToFloor, camera, layer);
+        return this._convert.WorldToTileX(worldX, snapToFloor, camera, layer);
     },
 
     /**
      * Converts from world Y coordinates (pixels) to tile Y coordinates (tile units), factoring in the
      * layers position, scale and scroll.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
+     *
+     * You cannot call this method for Isometric or Hexagonal tilemaps as they require
+     * both `worldX` and `worldY` values to determine the correct tile, instead you
+     * should use the `worldToTileXY` method.
      *
      * @method Phaser.Tilemaps.Tilemap#worldToTileY
      * @since 3.0.0
      *
      * @param {number} worldY - The y coordinate to be converted, in pixels, not tiles.
-     * @param {boolean} [snapToFloor=true] - Whether or not to round the tile coordinate down to the nearest integer.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [snapToFloor] - Whether or not to round the tile coordinate down to the nearest integer.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
      * @return {?number} Returns a number, or null if the layer given was invalid.
      */
@@ -2384,7 +2673,7 @@ var Tilemap = new Class({
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.WorldToTileY(worldY, snapToFloor, camera, layer);
+        return this._convert.WorldToTileY(worldY, snapToFloor, camera, layer);
     },
 
     /**
@@ -2392,49 +2681,45 @@ var Tilemap = new Class({
      * layers position, scale and scroll. This will return a new Vector2 object or update the given
      * `point` object.
      *
-     * If no layer specified, the maps current layer is used.
+     * If no layer is specified, the maps current layer is used.
      *
      * @method Phaser.Tilemaps.Tilemap#worldToTileXY
      * @since 3.0.0
      *
      * @param {number} worldX - The x coordinate to be converted, in pixels, not tiles.
      * @param {number} worldY - The y coordinate to be converted, in pixels, not tiles.
-     * @param {boolean} [snapToFloor=true] - Whether or not to round the tile coordinate down to the nearest integer.
-     * @param {Phaser.Math.Vector2} [point] - A Vector2 to store the coordinates in. If not given a new Vector2 is created.
-     * @param {Phaser.Cameras.Scene2D.Camera} [camera=main camera] - The Camera to use when calculating the tile index from the world values.
-     * @param {(string|integer|Phaser.Tilemaps.DynamicTilemapLayer|Phaser.Tilemaps.StaticTilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
+     * @param {boolean} [snapToFloor] - Whether or not to round the tile coordinate down to the nearest integer.
+     * @param {Phaser.Math.Vector2} [vec2] - A Vector2 to store the coordinates in. If not given a new Vector2 is created.
+     * @param {Phaser.Cameras.Scene2D.Camera} [camera] - The Camera to use when calculating the tile index from the world values.
+     * @param {(string|number|Phaser.Tilemaps.TilemapLayer)} [layer] - The tile layer to use. If not given the current layer is used.
      *
-     * @return {?Phaser.Math.Vector2} Returns a point, or null if the layer given was invalid.
+     * @return {?Phaser.Math.Vector2} Returns a vec2, or null if the layer given was invalid.
      */
-    worldToTileXY: function (worldX, worldY, snapToFloor, point, camera, layer)
+    worldToTileXY: function (worldX, worldY, snapToFloor, vec2, camera, layer)
     {
         layer = this.getLayer(layer);
 
         if (layer === null) { return null; }
 
-        return TilemapComponents.WorldToTileXY(worldX, worldY, snapToFloor, point, camera, layer);
+        return this._convert.WorldToTileXY(worldX, worldY, snapToFloor, vec2, camera, layer);
     },
 
     /**
-     * Used internally to check if a layer is static and prints out a warning.
+     * Removes all layer data from this Tilemap and nulls the scene reference. This will destroy any
+     * TilemapLayers that have been created.
      *
-     * @method Phaser.Tilemaps.Tilemap#_isStaticCall
-     * @private
+     * @method Phaser.Tilemaps.Tilemap#destroy
      * @since 3.0.0
-     *
-     * @return {boolean}
      */
-    _isStaticCall: function (layer, functionName)
+    destroy: function ()
     {
-        if (layer.tilemapLayer instanceof StaticTilemapLayer)
-        {
-            console.warn(functionName + ': You cannot change the tiles in a static tilemap layer');
-            return true;
-        }
-        else
-        {
-            return false;
-        }
+        this.removeAllLayers();
+
+        this.tiles.length = 0;
+        this.tilesets.length = 0;
+        this.objects.length = 0;
+
+        this.scene = null;
     }
 
 });

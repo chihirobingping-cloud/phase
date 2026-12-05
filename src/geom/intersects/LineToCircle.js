@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Contains = require('../circle/Contains');
@@ -64,10 +64,10 @@ var LineToCircle = function (line, circle, nearest)
 
     nearest.x = line.x1 + px;
     nearest.y = line.y1 + py;
-    
+
     //  len2 of p
     var pLen2 = (px * px) + (py * py);
-    
+
     return (
         pLen2 <= dLen2 &&
         ((px * dx) + (py * dy)) >= 0 &&

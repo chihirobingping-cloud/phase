@@ -1,13 +1,15 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Bodies = require('./lib/factory/Bodies');
 var Body = require('./lib/body/Body');
 var Class = require('../../utils/Class');
 var Components = require('./components');
+var DeepCopy = require('../../utils/object/DeepCopy');
+var EventEmitter = require('eventemitter3');
 var GetFastValue = require('../../utils/object/GetFastValue');
 var HasValue = require('../../utils/object/HasValue');
 var Vertices = require('./lib/geometry/Vertices');
@@ -27,6 +29,7 @@ var Vertices = require('./lib/geometry/Vertices');
  *
  * @class TileBody
  * @memberof Phaser.Physics.Matter
+ * @extends Phaser.Events.EventEmitter
  * @constructor
  * @since 3.0.0
  *
@@ -39,11 +42,13 @@ var Vertices = require('./lib/geometry/Vertices');
  * @extends Phaser.Physics.Matter.Components.Sleep
  * @extends Phaser.Physics.Matter.Components.Static
  *
- * @param {Phaser.Physics.Matter.World} world - [description]
+ * @param {Phaser.Physics.Matter.World} world - The Matter world instance this body belongs to.
  * @param {Phaser.Tilemaps.Tile} tile - The target tile that should have a Matter body.
- * @param {Phaser.Physics.Matter.Types.MatterTileOptions} [options] - Options to be used when creating the Matter body.
+ * @param {Phaser.Types.Physics.Matter.MatterTileOptions} [options] - Options to be used when creating the Matter body.
  */
 var MatterTileBody = new Class({
+
+    Extends: EventEmitter,
 
     Mixins: [
         Components.Bounce,
@@ -60,6 +65,8 @@ var MatterTileBody = new Class({
 
     function MatterTileBody (world, tile, options)
     {
+        EventEmitter.call(this);
+
         /**
          * The tile object the body is associated with.
          *
@@ -111,6 +118,15 @@ var MatterTileBody = new Class({
         {
             this.setBody(body, addToWorld);
         }
+
+        if (tile.flipX || tile.flipY)
+        {
+            var rotationPoint = { x: tile.getCenterX(), y: tile.getCenterY() };
+            var scaleX = (tile.flipX) ? -1 : 1;
+            var scaleY = (tile.flipY) ? -1 : 1;
+
+            Body.scale(body, scaleX, scaleY, rotationPoint);
+        }
     },
 
     /**
@@ -119,8 +135,8 @@ var MatterTileBody = new Class({
      * @method Phaser.Physics.Matter.TileBody#setFromTileRectangle
      * @since 3.0.0
      *
-     * @param {Phaser.Physics.Matter.Types.MatterBodyTileOptions} [options] - Options to be used when creating the Matter body. See MatterJS.Body for a list of what Matter accepts.
-     * 
+     * @param {Phaser.Types.Physics.Matter.MatterBodyTileOptions} [options] - Options to be used when creating the Matter body. See MatterJS.Body for a list of what Matter accepts.
+     *
      * @return {Phaser.Physics.Matter.TileBody} This TileBody object.
      */
     setFromTileRectangle: function (options)
@@ -153,8 +169,8 @@ var MatterTileBody = new Class({
      * @method Phaser.Physics.Matter.TileBody#setFromTileCollision
      * @since 3.0.0
      *
-     * @param {MatterBodyTileOptions} [options] - Options to be used when creating the Matter body. See MatterJS.Body for a list of what Matter accepts.
-     * 
+     * @param {Phaser.Types.Physics.Matter.MatterBodyTileOptions} [options] - Options to be used when creating the Matter body. See MatterJS.Body for a list of what Matter accepts.
+     *
      * @return {Phaser.Physics.Matter.TileBody} This TileBody object.
      */
     setFromTileCollision: function (options)
@@ -229,8 +245,11 @@ var MatterTileBody = new Class({
         }
         else if (parts.length > 1)
         {
-            options.parts = parts;
-            this.setBody(Body.create(options), options.addToWorld);
+            var tempOptions = DeepCopy(options);
+
+            tempOptions.parts = parts;
+
+            this.setBody(Body.create(tempOptions), tempOptions.addToWorld);
         }
 
         return this;
@@ -243,9 +262,9 @@ var MatterTileBody = new Class({
      * @method Phaser.Physics.Matter.TileBody#setBody
      * @since 3.0.0
      *
-     * @param {MatterJS.Body} body - The new Matter body to use.
+     * @param {MatterJS.BodyType} body - The new Matter body to use.
      * @param {boolean} [addToWorld=true] - Whether or not to add the body to the Matter world.
-     * 
+     *
      * @return {Phaser.Physics.Matter.TileBody} This TileBody object.
      */
     setBody: function (body, addToWorld)
@@ -300,6 +319,7 @@ var MatterTileBody = new Class({
     {
         this.removeBody();
         this.tile.physics.matterBody = undefined;
+        this.removeAllListeners();
     }
 
 });

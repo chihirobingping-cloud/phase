@@ -1,13 +1,13 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
 var Features = require('../../device/Features');
 var InputEvents = require('../events');
-var NOOP = require('../../utils/Class');
+var NOOP = require('../../utils/NOOP');
 
 //  https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent
 //  https://github.com/WICG/EventListenerOptions/blob/gh-pages/explainer.md
@@ -15,9 +15,9 @@ var NOOP = require('../../utils/Class');
 /**
  * @classdesc
  * The Mouse Manager is a helper class that belongs to the Input Manager.
- * 
+ *
  * Its role is to listen for native DOM Mouse Events and then pass them onto the Input Manager for further processing.
- * 
+ *
  * You do not need to create this class directly, the Input Manager will create an instance of it automatically.
  *
  * @class MouseManager
@@ -43,14 +43,44 @@ var MouseManager = new Class({
         this.manager = inputManager;
 
         /**
-         * If true the DOM mouse events will have event.preventDefault applied to them, if false they will propagate fully.
+         * If `true` the DOM `mousedown` event will have `preventDefault` set.
          *
-         * @name Phaser.Input.Mouse.MouseManager#capture
+         * @name Phaser.Input.Mouse.MouseManager#preventDefaultDown
          * @type {boolean}
          * @default true
-         * @since 3.0.0
+         * @since 3.50.0
          */
-        this.capture = true;
+        this.preventDefaultDown = true;
+
+        /**
+         * If `true` the DOM `mouseup` event will have `preventDefault` set.
+         *
+         * @name Phaser.Input.Mouse.MouseManager#preventDefaultUp
+         * @type {boolean}
+         * @default true
+         * @since 3.50.0
+         */
+        this.preventDefaultUp = true;
+
+        /**
+         * If `true` the DOM `mousemove` event will have `preventDefault` set.
+         *
+         * @name Phaser.Input.Mouse.MouseManager#preventDefaultMove
+         * @type {boolean}
+         * @default true
+         * @since 3.50.0
+         */
+        this.preventDefaultMove = true;
+
+        /**
+         * If `true` the DOM `wheel` event will have `preventDefault` set.
+         *
+         * @name Phaser.Input.Mouse.MouseManager#preventDefaultWheel
+         * @type {boolean}
+         * @default true
+         * @since 3.50.0
+         */
+        this.preventDefaultWheel = false;
 
         /**
          * A boolean that controls if the Mouse Manager is enabled or not.
@@ -64,7 +94,7 @@ var MouseManager = new Class({
         this.enabled = false;
 
         /**
-         * The Touch Event target, as defined in the Game Config.
+         * The Mouse target, as defined in the Game Config.
          * Typically the canvas to which the game is rendering, but can be any interactive DOM element.
          *
          * @name Phaser.Input.Mouse.MouseManager#target
@@ -161,6 +191,17 @@ var MouseManager = new Class({
         this.onMouseOut = NOOP;
 
         /**
+         * The Mouse Wheel Event handler.
+         * This function is sent the native DOM MouseEvent.
+         * Initially empty and bound in the `startListeners` method.
+         *
+         * @name Phaser.Input.Mouse.MouseManager#onMouseWheel
+         * @type {function}
+         * @since 3.18.0
+         */
+        this.onMouseWheel = NOOP;
+
+        /**
          * Internal pointerLockChange handler.
          * This function is sent the native DOM MouseEvent.
          * Initially empty and bound in the `startListeners` method.
@@ -170,6 +211,20 @@ var MouseManager = new Class({
          * @since 3.0.0
          */
         this.pointerLockChange = NOOP;
+
+        /**
+         * Are the event listeners hooked into `window.top` or `window`?
+         *
+         * This is set during the `boot` sequence. If the browser does not have access to `window.top`,
+         * such as in cross-origin iframe environments, this property gets set to `false` and the events
+         * are hooked into `window` instead.
+         *
+         * @name Phaser.Input.Mouse.MouseManager#isTop
+         * @type {boolean}
+         * @readonly
+         * @since 3.50.0
+         */
+        this.isTop = true;
 
         inputManager.events.once(InputEvents.MANAGER_BOOT, this.boot, this);
     },
@@ -187,11 +242,20 @@ var MouseManager = new Class({
 
         this.enabled = config.inputMouse;
         this.target = config.inputMouseEventTarget;
-        this.capture = config.inputMouseCapture;
+        this.passive = config.inputMousePassive;
+
+        this.preventDefaultDown = config.inputMousePreventDefaultDown;
+        this.preventDefaultUp = config.inputMousePreventDefaultUp;
+        this.preventDefaultMove = config.inputMousePreventDefaultMove;
+        this.preventDefaultWheel = config.inputMousePreventDefaultWheel;
 
         if (!this.target)
         {
             this.target = this.manager.game.canvas;
+        }
+        else if (typeof this.target === 'string')
+        {
+            this.target = document.getElementById(this.target);
         }
 
         if (config.disableContextMenu)
@@ -206,21 +270,21 @@ var MouseManager = new Class({
     },
 
     /**
-     * Attempts to disable the context menu from appearing if you right-click on the browser.
-     * 
+     * Attempts to disable the context menu from appearing if you right-click on the game canvas, or specified input target.
+     *
      * Works by listening for the `contextmenu` event and prevent defaulting it.
-     * 
-     * Use this if you need to enable right-button mouse support in your game, and the browser
+     *
+     * Use this if you need to enable right-button mouse support in your game, and the context
      * menu keeps getting in the way.
      *
      * @method Phaser.Input.Mouse.MouseManager#disableContextMenu
      * @since 3.0.0
      *
-     * @return {Phaser.Input.Mouse.MouseManager} This Mouse Manager instance.
+     * @return {this} This Mouse Manager instance.
      */
     disableContextMenu: function ()
     {
-        document.body.addEventListener('contextmenu', function (event)
+        this.target.addEventListener('contextmenu', function (event)
         {
             event.preventDefault();
             return false;
@@ -240,6 +304,12 @@ var MouseManager = new Class({
      *
      * It is important to note that pointer lock can only be enabled after an 'engagement gesture',
      * see: https://w3c.github.io/pointerlock/#dfn-engagement-gesture.
+     *
+     * Note for Firefox: There is a bug in certain Firefox releases that cause native DOM events like
+     * `mousemove` to fire continuously when in pointer lock mode. You can get around this by setting
+     * `this.preventDefaultMove` to `false` in this class. You may also need to do the same for
+     * `preventDefaultDown` and/or `preventDefaultUp`. Please test combinations of these if you encounter
+     * the error.
      *
      * @method Phaser.Input.Mouse.MouseManager#requestPointerLock
      * @since 3.0.0
@@ -282,23 +352,28 @@ var MouseManager = new Class({
      */
     startListeners: function ()
     {
+        var target = this.target;
+
+        if (!target)
+        {
+            return;
+        }
+
         var _this = this;
-        var canvas = this.manager.canvas;
-        var autoFocus = (window && window.focus && this.manager.game.config.autoFocus);
+        var manager = this.manager;
+        var canvas = manager.canvas;
+        var autoFocus = (window && window.focus && manager.game.config.autoFocus);
 
         this.onMouseMove = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
-            }
+                manager.onMouseMove(event);
 
-            _this.manager.queueMouseMove(event);
-    
-            if (_this.capture)
-            {
-                event.preventDefault();
+                if (_this.preventDefaultMove)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
@@ -309,108 +384,118 @@ var MouseManager = new Class({
                 window.focus();
             }
 
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueMouseDown(event);
-    
-            if (_this.capture && event.target === canvas)
-            {
-                event.preventDefault();
+                manager.onMouseDown(event);
+
+                if (_this.preventDefaultDown && event.target === canvas)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
         this.onMouseDownWindow = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents)
             {
-                // Do nothing if event already handled
                 return;
             }
 
-            if (event.target !== canvas)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled && event.target !== canvas)
             {
                 //  Only process the event if the target isn't the canvas
-                _this.manager.queueMouseDown(event);
+                manager.onMouseDown(event);
             }
         };
 
         this.onMouseUp = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueMouseUp(event);
-    
-            if (_this.capture && event.target === canvas)
-            {
-                event.preventDefault();
+                manager.onMouseUp(event);
+
+                if (_this.preventDefaultUp && event.target === canvas)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
         this.onMouseUpWindow = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents)
             {
-                // Do nothing if event already handled
                 return;
             }
 
-            if (event.target !== canvas)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled && event.target !== canvas)
             {
                 //  Only process the event if the target isn't the canvas
-                _this.manager.queueMouseUp(event);
+                manager.onMouseUp(event);
             }
         };
 
         this.onMouseOver = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
+                manager.setCanvasOver(event);
             }
-    
-            _this.manager.setCanvasOver(event);
         };
 
         this.onMouseOut = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
+                manager.setCanvasOut(event);
             }
-    
-            _this.manager.setCanvasOut(event);
         };
 
-        var target = this.target;
-
-        if (!target)
+        this.onMouseWheel = function (event)
         {
-            return;
-        }
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
+            {
+                manager.onMouseWheel(event);
+            }
+
+            if (_this.preventDefaultWheel && event.target === canvas)
+            {
+                event.preventDefault();
+            }
+        };
 
         var passive = { passive: true };
-        var nonPassive = { passive: false };
 
-        target.addEventListener('mousemove', this.onMouseMove, (this.capture) ? nonPassive : passive);
-        target.addEventListener('mousedown', this.onMouseDown, (this.capture) ? nonPassive : passive);
-        target.addEventListener('mouseup', this.onMouseUp, (this.capture) ? nonPassive : passive);
-        target.addEventListener('mouseover', this.onMouseOver, (this.capture) ? nonPassive : passive);
-        target.addEventListener('mouseout', this.onMouseOut, (this.capture) ? nonPassive : passive);
+        target.addEventListener('mousemove', this.onMouseMove);
+        target.addEventListener('mousedown', this.onMouseDown);
+        target.addEventListener('mouseup', this.onMouseUp);
+        target.addEventListener('mouseover', this.onMouseOver, passive);
+        target.addEventListener('mouseout', this.onMouseOut, passive);
 
-        if (window && this.manager.game.config.inputWindowEvents)
+        if (this.preventDefaultWheel)
         {
-            window.addEventListener('mousedown', this.onMouseDownWindow, nonPassive);
-            window.addEventListener('mouseup', this.onMouseUpWindow, nonPassive);
+            target.addEventListener('wheel', this.onMouseWheel, { passive: false });
+        }
+        else
+        {
+            target.addEventListener('wheel', this.onMouseWheel, passive);
+        }
+
+        if (window && manager.game.config.inputWindowEvents)
+        {
+            try
+            {
+                window.top.addEventListener('mousedown', this.onMouseDownWindow, passive);
+                window.top.addEventListener('mouseup', this.onMouseUpWindow, passive);
+            }
+            catch (exception)
+            {
+                window.addEventListener('mousedown', this.onMouseDownWindow, passive);
+                window.addEventListener('mouseup', this.onMouseUpWindow, passive);
+
+                this.isTop = false;
+            }
         }
 
         if (Features.pointerLock)
@@ -420,8 +505,8 @@ var MouseManager = new Class({
                 var element = _this.target;
 
                 _this.locked = (document.pointerLockElement === element || document.mozPointerLockElement === element || document.webkitPointerLockElement === element) ? true : false;
-        
-                _this.manager.queue.push(event);
+
+                manager.onPointerLockChange(event);
             };
 
             document.addEventListener('pointerlockchange', this.pointerLockChange, true);
@@ -451,8 +536,10 @@ var MouseManager = new Class({
 
         if (window)
         {
-            window.removeEventListener('mousedown', this.onMouseDownWindow);
-            window.removeEventListener('mouseup', this.onMouseUpWindow);
+            target = (this.isTop) ? window.top : window;
+
+            target.removeEventListener('mousedown', this.onMouseDownWindow);
+            target.removeEventListener('mouseup', this.onMouseUpWindow);
         }
 
         if (Features.pointerLock)

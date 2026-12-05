@@ -1,8 +1,8 @@
 'use strict';
 
 const webpack = require('webpack');
-const CleanWebpackPlugin = require('clean-webpack-plugin');
 const exec = require('child_process').exec;
+const RemovePlugin = require('remove-files-webpack-plugin');
 
 module.exports = {
     mode: 'development',
@@ -10,14 +10,14 @@ module.exports = {
     context: `${__dirname}/src/`,
 
     entry: {
-        'SpinePlugin': './SpinePlugin.js'
+        'SpinePluginDebug': './SpinePlugin.js'
     },
 
     output: {
         path: `${__dirname}/dist/`,
         filename: '[name].js',
         library: 'SpinePlugin',
-        libraryTarget: 'umd',
+        libraryTarget: 'window',
         sourceMapFilename: '[file].map',
         devtoolModuleFilenameTemplate: 'webpack:///[resource-path]', // string
         devtoolFallbackModuleFilenameTemplate: 'webpack:///[resource-path]?[hash]', // string
@@ -29,29 +29,28 @@ module.exports = {
     module: {
         rules: [
             {
-                test: require.resolve('./src/runtimes/spine-canvas.js'),
-                use: 'imports-loader?this=>window'
+                test: require.resolve('./src/runtimes/spine-both.js'),
+                loader: 'imports-loader',
+                options: {
+                    type: 'commonjs',
+                    wrapper: 'window'
+                }
             },
             {
-                test: require.resolve('./src/runtimes/spine-canvas.js'),
-                use: 'exports-loader?spine'
-            },
-            {
-                test: require.resolve('./src/runtimes/spine-webgl.js'),
-                use: 'imports-loader?this=>window'
-            },
-            {
-                test: require.resolve('./src/runtimes/spine-webgl.js'),
-                use: 'exports-loader?spine'
+                test: require.resolve('./src/runtimes/spine-both.js'),
+                loader: 'exports-loader',
+                options: {
+                    type: 'commonjs',
+                    exports: 'single spine'
+                }
             }
         ]
     },
 
     resolve: {
         alias: {
-            'SpineCanvas': './runtimes/spine-canvas.js',
-            'SpineWebGL': './runtimes/spine-webgl.js'
-        },
+            'Spine': './runtimes/spine-both.js'
+        }
     },
 
     plugins: [
@@ -59,7 +58,12 @@ module.exports = {
             "typeof CANVAS_RENDERER": JSON.stringify(true),
             "typeof WEBGL_RENDERER": JSON.stringify(true)
         }),
-        new CleanWebpackPlugin([ 'dist' ]),
+        new RemovePlugin({
+            before: {
+                root: './plugins/spine/dist/',
+                include: [ 'SpinePluginDebug.js', 'SpinePluginDebug.js.map' ]
+            }
+        }),
         {
             apply: (compiler) => {
                 compiler.hooks.afterEmit.tap('AfterEmitPlugin', (compilation) => {

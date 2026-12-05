@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var CONST = require('./const');
@@ -34,6 +34,7 @@ var PhaserMath = {
     Clamp: require('./Clamp'),
     DegToRad: require('./DegToRad'),
     Difference: require('./Difference'),
+    Euler: require('./Euler'),
     Factorial: require('./Factorial'),
     FloatBetween: require('./FloatBetween'),
     FloorTo: require('./FloorTo'),
@@ -42,7 +43,9 @@ var PhaserMath = {
     IsEven: require('./IsEven'),
     IsEvenStrict: require('./IsEvenStrict'),
     Linear: require('./Linear'),
+    LinearXY: require('./LinearXY'),
     MaxAdd: require('./MaxAdd'),
+    Median: require('./Median'),
     MinSub: require('./MinSub'),
     Percent: require('./Percent'),
     RadToDeg: require('./RadToDeg'),
@@ -52,11 +55,13 @@ var PhaserMath = {
     Rotate: require('./Rotate'),
     RotateAround: require('./RotateAround'),
     RotateAroundDistance: require('./RotateAroundDistance'),
+    RotateTo: require('./RotateTo'),
     RoundAwayFromZero: require('./RoundAwayFromZero'),
     RoundTo: require('./RoundTo'),
     SinCosTableGenerator: require('./SinCosTableGenerator'),
     SmootherStep: require('./SmootherStep'),
     SmoothStep: require('./SmoothStep'),
+    ToXY: require('./ToXY'),
     TransformXY: require('./TransformXY'),
     Within: require('./Within'),
     Wrap: require('./Wrap'),

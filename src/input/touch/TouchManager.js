@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -15,9 +15,9 @@ var NOOP = require('../../utils/NOOP');
 /**
  * @classdesc
  * The Touch Manager is a helper class that belongs to the Input Manager.
- * 
+ *
  * Its role is to listen for native DOM Touch Events and then pass them onto the Input Manager for further processing.
- * 
+ *
  * You do not need to create this class directly, the Input Manager will create an instance of it automatically.
  *
  * @class TouchManager
@@ -134,24 +134,28 @@ var TouchManager = new Class({
         this.onTouchCancel = NOOP;
 
         /**
-         * The Touch Over event handler function.
+         * The Touch Cancel event handler function specifically for events on the Window.
          * Initially empty and bound in the `startListeners` method.
          *
-         * @name Phaser.Input.Touch.TouchManager#onTouchOver
+         * @name Phaser.Input.Touch.TouchManager#onTouchCancelWindow
          * @type {function}
-         * @since 3.16.0
+         * @since 3.18.0
          */
-        this.onTouchOver = NOOP;
+        this.onTouchCancelWindow = NOOP;
 
         /**
-         * The Touch Out event handler function.
-         * Initially empty and bound in the `startListeners` method.
+         * Are the event listeners hooked into `window.top` or `window`?
          *
-         * @name Phaser.Input.Touch.TouchManager#onTouchOut
-         * @type {function}
-         * @since 3.16.0
+         * This is set during the `boot` sequence. If the browser does not have access to `window.top`,
+         * such as in cross-origin iframe environments, this property gets set to `false` and the events
+         * are hooked into `window` instead.
+         *
+         * @name Phaser.Input.Touch.TouchManager#isTop
+         * @type {boolean}
+         * @readonly
+         * @since 3.60.0
          */
-        this.onTouchOut = NOOP;
+        this.isTop = true;
 
         inputManager.events.once(InputEvents.MANAGER_BOOT, this.boot, this);
     },
@@ -175,6 +179,15 @@ var TouchManager = new Class({
         {
             this.target = this.manager.game.canvas;
         }
+        else if (typeof this.target === 'string')
+        {
+            this.target = document.getElementById(this.target);
+        }
+
+        if (config.disableContextMenu)
+        {
+            this.disableContextMenu();
+        }
 
         if (this.enabled && this.target)
         {
@@ -183,8 +196,31 @@ var TouchManager = new Class({
     },
 
     /**
+     * Attempts to disable the context menu from appearing if you touch-hold on the browser.
+     *
+     * Works by listening for the `contextmenu` event and prevent defaulting it.
+     *
+     * Use this if you need to disable the OS context menu on mobile.
+     *
+     * @method Phaser.Input.Touch.TouchManager#disableContextMenu
+     * @since 3.20.0
+     *
+     * @return {this} This Touch Manager instance.
+     */
+    disableContextMenu: function ()
+    {
+        this.target.addEventListener('contextmenu', function (event)
+        {
+            event.preventDefault();
+            return false;
+        });
+
+        return this;
+    },
+
+    /**
      * Starts the Touch Event listeners running as long as an input target is set.
-     * 
+     *
      * This method is called automatically if Touch Input is enabled in the game config,
      * which it is by default. However, you can call it manually should you need to
      * delay input capturing until later in the game.
@@ -194,9 +230,30 @@ var TouchManager = new Class({
      */
     startListeners: function ()
     {
+        var target = this.target;
+
+        if (!target)
+        {
+            return;
+        }
+
         var _this = this;
-        var canvas = this.manager.canvas;
-        var autoFocus = (window && window.focus && this.manager.game.config.autoFocus);
+        var manager = this.manager;
+        var canvas = manager.canvas;
+        var autoFocus = (window && window.focus && manager.game.config.autoFocus);
+
+        this.onTouchMove = function (event)
+        {
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
+            {
+                manager.onTouchMove(event);
+
+                if (_this.capture && event.cancelable)
+                {
+                    event.preventDefault();
+                }
+            }
+        };
 
         this.onTouchStart = function (event)
         {
@@ -205,141 +262,94 @@ var TouchManager = new Class({
                 window.focus();
             }
 
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueTouchStart(event);
-    
-            if (_this.capture && event.target === canvas)
-            {
-                event.preventDefault();
+                manager.onTouchStart(event);
+
+                if (_this.capture && event.cancelable && event.target === canvas)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
         this.onTouchStartWindow = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
-            {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            if (event.target !== canvas)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled && event.target !== canvas)
             {
                 //  Only process the event if the target isn't the canvas
-                _this.manager.queueTouchStart(event);
-            }
-        };
-
-        this.onTouchMove = function (event)
-        {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
-            {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueTouchMove(event);
-    
-            if (_this.capture)
-            {
-                event.preventDefault();
+                manager.onTouchStart(event);
             }
         };
 
         this.onTouchEnd = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueTouchEnd(event);
-    
-            if (_this.capture && event.target === canvas)
-            {
-                event.preventDefault();
+                manager.onTouchEnd(event);
+
+                if (_this.capture && event.cancelable && event.target === canvas)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
         this.onTouchEndWindow = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
-            {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            if (event.target !== canvas)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled && event.target !== canvas)
             {
                 //  Only process the event if the target isn't the canvas
-                _this.manager.queueTouchEnd(event);
+                manager.onTouchEnd(event);
             }
         };
 
         this.onTouchCancel = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                //  Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.queueTouchCancel(event);
-    
-            if (_this.capture)
-            {
-                event.preventDefault();
+                manager.onTouchCancel(event);
+
+                if (_this.capture)
+                {
+                    event.preventDefault();
+                }
             }
         };
 
-        this.onTouchOver = function (event)
+        this.onTouchCancelWindow = function (event)
         {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
+            if (!event.defaultPrevented && _this.enabled && manager && manager.enabled)
             {
-                // Do nothing if event already handled
-                return;
+                manager.onTouchCancel(event);
             }
-    
-            _this.manager.setCanvasOver(event);
         };
 
-        this.onTouchOut = function (event)
-        {
-            if (event.defaultPrevented || !_this.enabled || !_this.manager)
-            {
-                // Do nothing if event already handled
-                return;
-            }
-    
-            _this.manager.setCanvasOut(event);
-        };
-
-        var target = this.target;
-
-        if (!target)
-        {
-            return;
-        }
-
+        var capture = this.capture;
         var passive = { passive: true };
         var nonPassive = { passive: false };
 
-        target.addEventListener('touchstart', this.onTouchStart, (this.capture) ? nonPassive : passive);
-        target.addEventListener('touchmove', this.onTouchMove, (this.capture) ? nonPassive : passive);
-        target.addEventListener('touchend', this.onTouchEnd, (this.capture) ? nonPassive : passive);
-        target.addEventListener('touchcancel', this.onTouchCancel, (this.capture) ? nonPassive : passive);
-        target.addEventListener('touchover', this.onTouchOver, (this.capture) ? nonPassive : passive);
-        target.addEventListener('touchout', this.onTouchOut, (this.capture) ? nonPassive : passive);
+        target.addEventListener('touchstart', this.onTouchStart, (capture) ? nonPassive : passive);
+        target.addEventListener('touchmove', this.onTouchMove, (capture) ? nonPassive : passive);
+        target.addEventListener('touchend', this.onTouchEnd, (capture) ? nonPassive : passive);
+        target.addEventListener('touchcancel', this.onTouchCancel, (capture) ? nonPassive : passive);
 
-        if (window && this.manager.game.config.inputWindowEvents)
+        if (window && manager.game.config.inputWindowEvents)
         {
-            window.addEventListener('touchstart', this.onTouchStartWindow, nonPassive);
-            window.addEventListener('touchend', this.onTouchEndWindow, nonPassive);
+            try
+            {
+                window.top.addEventListener('touchstart', this.onTouchStartWindow, nonPassive);
+                window.top.addEventListener('touchend', this.onTouchEndWindow, nonPassive);
+                window.top.addEventListener('touchcancel', this.onTouchCancelWindow, nonPassive);
+            }
+            catch (exception)
+            {
+                window.addEventListener('touchstart', this.onTouchStartWindow, nonPassive);
+                window.addEventListener('touchend', this.onTouchEndWindow, nonPassive);
+                window.addEventListener('touchcancel', this.onTouchCancelWindow, nonPassive);
+
+                this.isTop = false;
+            }
         }
 
         this.enabled = true;
@@ -360,13 +370,14 @@ var TouchManager = new Class({
         target.removeEventListener('touchmove', this.onTouchMove);
         target.removeEventListener('touchend', this.onTouchEnd);
         target.removeEventListener('touchcancel', this.onTouchCancel);
-        target.removeEventListener('touchover', this.onTouchOver);
-        target.removeEventListener('touchout', this.onTouchOut);
 
         if (window)
         {
-            window.removeEventListener('touchstart', this.onTouchStartWindow);
-            window.removeEventListener('touchend', this.onTouchEndWindow);
+            target = (this.isTop) ? window.top : window;
+
+            target.removeEventListener('touchstart', this.onTouchStartWindow);
+            target.removeEventListener('touchend', this.onTouchEndWindow);
+            target.removeEventListener('touchcancel', this.onTouchCancelWindow);
         }
     },
 

@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -20,7 +20,7 @@ var Remove = require('../utils/array/Remove');
  *
  * It is a global system and therefore belongs to the Game instance, not a specific Scene.
  *
- * It works in conjunction with the PluginCache. Core internal plugins automatically register themselves 
+ * It works in conjunction with the PluginCache. Core internal plugins automatically register themselves
  * with the Cache, but it's the Plugin Manager that is responsible for injecting them into the Scenes.
  *
  * There are two types of plugin:
@@ -79,7 +79,7 @@ var PluginManager = new Class({
          * A plugin must have been started at least once in order to appear in this list.
          *
          * @name Phaser.Plugins.PluginManager#plugins
-         * @type {Phaser.Plugins.Types.GlobalPlugin[]}
+         * @type {Phaser.Types.Plugins.GlobalPlugin[]}
          * @since 3.8.0
          */
         this.plugins = [];
@@ -159,9 +159,17 @@ var PluginManager = new Class({
             mapping = GetFastValue(entry, 'mapping', null);
             data = GetFastValue(entry, 'data', null);
 
-            if (key && plugin)
+            if (key)
             {
-                this.install(key, plugin, start, mapping, data);
+                if (plugin)
+                {
+                    this.install(key, plugin, start, mapping, data);
+                }
+                else
+                {
+                    console.warn('Missing `plugin` for key: ' + key);
+                }
+
             }
         }
 
@@ -181,9 +189,16 @@ var PluginManager = new Class({
             plugin = GetFastValue(entry, 'plugin', null);
             mapping = GetFastValue(entry, 'mapping', null);
 
-            if (key && plugin)
+            if (key)
             {
-                this.installScenePlugin(key, plugin, mapping);
+                if (plugin)
+                {
+                    this.installScenePlugin(key, plugin, mapping);
+                }
+                else
+                {
+                    console.warn('Missing `plugin` for key: ' + key);
+                }
             }
         }
 
@@ -254,18 +269,20 @@ var PluginManager = new Class({
 
                 var source = PluginCache.getCore(pluginKey);
 
-                var plugin = new source.plugin(scene, this);
-                
-                sys[source.mapping] = plugin;
+                var mapKey = source.mapping;
+
+                var plugin = new source.plugin(scene, this, mapKey);
+
+                sys[mapKey] = plugin;
 
                 //  Scene level injection
                 if (source.custom)
                 {
-                    scene[source.mapping] = plugin;
+                    scene[mapKey] = plugin;
                 }
-                else if (map.hasOwnProperty(source.mapping))
+                else if (map.hasOwnProperty(mapKey))
                 {
-                    scene[map[source.mapping]] = plugin;
+                    scene[map[mapKey]] = plugin;
                 }
 
                 //  Scene is already booted, usually because this method is being called at run-time, so boot the plugin
@@ -320,7 +337,7 @@ var PluginManager = new Class({
      *
      * ```javascript
      * this.plugins.installScenePlugin('powerupsPlugin', pluginCode, 'powerups');
-     * 
+     *
      * // and from within the scene:
      * this.sys.powerupsPlugin; // key value
      * this.powerups; // mapping value
@@ -352,7 +369,10 @@ var PluginManager = new Class({
         {
             //  Plugin is freshly loaded
             PluginCache.register(key, plugin, mapping, true);
+        }
 
+        if (this.scenePlugins.indexOf(key) === -1)
+        {
             this.scenePlugins.push(key);
         }
         else if (!fromLoader && PluginCache.hasCore(key))
@@ -364,7 +384,7 @@ var PluginManager = new Class({
 
         if (addToScene)
         {
-            var instance = new plugin(addToScene, this);
+            var instance = new plugin(addToScene, this, key);
 
             addToScene.sys[key] = instance;
 
@@ -386,7 +406,7 @@ var PluginManager = new Class({
      *
      * ```javascript
      * this.plugins.install('powerupsPlugin', pluginCode);
-     * 
+     *
      * // and from within the scene:
      * this.plugins.get('powerupsPlugin');
      * ```
@@ -399,7 +419,7 @@ var PluginManager = new Class({
      *
      * @method Phaser.Plugins.PluginManager#install
      * @since 3.8.0
-     * 
+     *
      * @param {string} key - The unique handle given to this plugin within the Plugin Manager.
      * @param {function} plugin - The plugin code. This should be the non-instantiated version.
      * @param {boolean} [start=false] - Automatically start the plugin running? This is always `true` if you provide a mapping value.
@@ -458,7 +478,7 @@ var PluginManager = new Class({
      *
      * @param {string} key - The unique plugin key.
      *
-     * @return {integer} The index of the plugin within the plugins array.
+     * @return {number} The index of the plugin within the plugins array.
      */
     getIndex: function (key)
     {
@@ -486,7 +506,7 @@ var PluginManager = new Class({
      *
      * @param {string} key - The unique plugin key.
      *
-     * @return {Phaser.Plugins.Types.GlobalPlugin} The plugin entry.
+     * @return {Phaser.Types.Plugins.GlobalPlugin} The plugin entry.
      */
     getEntry: function (key)
     {
@@ -605,7 +625,7 @@ var PluginManager = new Class({
      *
      * @param {string} key - The key of the plugin to stop.
      *
-     * @return {Phaser.Plugins.PluginManager} The Plugin Manager.
+     * @return {this} The Plugin Manager.
      */
     stop: function (key)
     {
@@ -734,16 +754,16 @@ var PluginManager = new Class({
      * this.add.clown();
      * this.make.clown();
      * ```
-     * 
+     *
      * The callbacks are what are called when the factories try to create a Game Object
      * matching the given key. It's important to understand that the callbacks are invoked within
      * the context of the GameObjectFactory. In this context there are several properties available
      * to use:
-     * 
+     *
      * this.scene - A reference to the Scene that owns the GameObjectFactory.
      * this.displayList - A reference to the Display List the Scene owns.
      * this.updateList - A reference to the Update List the Scene owns.
-     * 
+     *
      * See the GameObjectFactory and GameObjectCreator classes for more details.
      * Any public property or method listed is available from your callbacks under `this`.
      *
@@ -770,9 +790,38 @@ var PluginManager = new Class({
     },
 
     /**
+     * Removes a previously registered Game Object from the global Game Object Factory and / or Creator.
+     * This is usually called from within your Plugin destruction code to help clean-up after your plugin has been removed.
+     *
+     * @method Phaser.Plugins.PluginManager#removeGameObject
+     * @since 3.19.0
+     *
+     * @param {string} key - The key of the Game Object to be removed from the factories.
+     * @param {boolean} [removeFromFactory=true] - Should the Game Object be removed from the Game Object Factory?
+     * @param {boolean} [removeFromCreator=true] - Should the Game Object be removed from the Game Object Creator?
+     */
+    removeGameObject: function (key, removeFromFactory, removeFromCreator)
+    {
+        if (removeFromFactory === undefined) { removeFromFactory = true; }
+        if (removeFromCreator === undefined) { removeFromCreator = true; }
+
+        if (removeFromFactory)
+        {
+            GameObjectFactory.remove(key);
+        }
+
+        if (removeFromCreator)
+        {
+            GameObjectCreator.remove(key);
+        }
+
+        return this;
+    },
+
+    /**
      * Registers a new file type with the global File Types Manager, making it available to all Loader
      * Plugins created after this.
-     * 
+     *
      * This is usually called from within your Plugin code and is a helpful short-cut for creating
      * new loader file types.
      *
@@ -784,12 +833,12 @@ var PluginManager = new Class({
      * // later in your preload code:
      * this.load.wad();
      * ```
-     * 
+     *
      * The callback is what is called when the loader tries to load a file  matching the given key.
      * It's important to understand that the callback is invoked within
      * the context of the LoaderPlugin. In this context there are several properties / methods available
      * to use:
-     * 
+     *
      * this.addFile - A method to add the new file to the load queue.
      * this.scene - The Scene that owns the Loader Plugin instance.
      *
@@ -816,7 +865,7 @@ var PluginManager = new Class({
     /**
      * Destroys this Plugin Manager and all associated plugins.
      * It will iterate all plugins found and call their `destroy` methods.
-     * 
+     *
      * The PluginCache will remove all custom plugins.
      *
      * @method Phaser.Plugins.PluginManager#destroy

@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -15,11 +15,10 @@
  *
  * @param {Phaser.Renderer.Canvas.CanvasRenderer} renderer - A reference to the current active Canvas renderer.
  * @param {Phaser.GameObjects.Blitter} src - The Game Object being rendered in this call.
- * @param {number} interpolationPercentage - Reserved for future use and custom pipelines.
  * @param {Phaser.Cameras.Scene2D.Camera} camera - The Camera that is rendering the Game Object.
  * @param {Phaser.GameObjects.Components.TransformMatrix} parentMatrix - This transform matrix is defined if the game object is nested
  */
-var BlitterCanvasRenderer = function (renderer, src, interpolationPercentage, camera, parentMatrix)
+var BlitterCanvasRenderer = function (renderer, src, camera, parentMatrix)
 {
     var list = src.getRenderList();
 
@@ -38,8 +37,12 @@ var BlitterCanvasRenderer = function (renderer, src, interpolationPercentage, ca
         return;
     }
 
-    //  Blend Mode
+    camera.addToRenderList(src);
+
+    //  Blend Mode + Scale Mode
     ctx.globalCompositeOperation = renderer.blendModes[src.blendMode];
+
+    ctx.imageSmoothingEnabled = !src.frame.source.scaleMode;
 
     var cameraScrollX = src.x - camera.scrollX * src.scrollFactorX;
     var cameraScrollY = src.y - camera.scrollY * src.scrollFactorY;
@@ -73,7 +76,7 @@ var BlitterCanvasRenderer = function (renderer, src, interpolationPercentage, ca
         }
 
         ctx.globalAlpha = bobAlpha;
-    
+
         if (!flip)
         {
             if (roundPixels)
@@ -82,17 +85,20 @@ var BlitterCanvasRenderer = function (renderer, src, interpolationPercentage, ca
                 dy = Math.round(dy);
             }
 
-            ctx.drawImage(
-                frame.source.image,
-                cd.x,
-                cd.y,
-                cd.width,
-                cd.height,
-                dx + bob.x + cameraScrollX,
-                dy + bob.y + cameraScrollY,
-                cd.width,
-                cd.height
-            );
+            if (cd.width > 0 && cd.height > 0)
+            {
+                ctx.drawImage(
+                    frame.source.image,
+                    cd.x,
+                    cd.y,
+                    cd.width,
+                    cd.height,
+                    dx + bob.x + cameraScrollX,
+                    dy + bob.y + cameraScrollY,
+                    cd.width,
+                    cd.height
+                );
+            }
         }
         else
         {
@@ -108,14 +114,17 @@ var BlitterCanvasRenderer = function (renderer, src, interpolationPercentage, ca
                 dy -= cd.height;
             }
 
-            ctx.save();
-            ctx.translate(bob.x + cameraScrollX, bob.y + cameraScrollY);
-            ctx.scale(fx, fy);
-            ctx.drawImage(frame.source.image, cd.x, cd.y, cd.width, cd.height, dx, dy, cd.width, cd.height);
-            ctx.restore();
+            if (cd.width > 0 && cd.height > 0)
+            {
+                ctx.save();
+                ctx.translate(bob.x + cameraScrollX, bob.y + cameraScrollY);
+                ctx.scale(fx, fy);
+                ctx.drawImage(frame.source.image, cd.x, cd.y, cd.width, cd.height, dx, dy, cd.width, cd.height);
+                ctx.restore();
+            }
         }
     }
-    
+
     ctx.restore();
 };
 

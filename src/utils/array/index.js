@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -19,12 +19,15 @@ module.exports = {
     Each: require('./Each'),
     EachInRange: require('./EachInRange'),
     FindClosestInSorted: require('./FindClosestInSorted'),
+    Flatten: require('./Flatten'),
     GetAll: require('./GetAll'),
     GetFirst: require('./GetFirst'),
     GetRandom: require('./GetRandom'),
     MoveDown: require('./MoveDown'),
     MoveTo: require('./MoveTo'),
     MoveUp: require('./MoveUp'),
+    MoveAbove: require('./MoveAbove'),
+    MoveBelow: require('./MoveBelow'),
     NumberArray: require('./NumberArray'),
     NumberArrayStep: require('./NumberArrayStep'),
     QuickSelect: require('./QuickSelect'),
@@ -40,6 +43,7 @@ module.exports = {
     SendToBack: require('./SendToBack'),
     SetAll: require('./SetAll'),
     Shuffle: require('./Shuffle'),
+    SortByDigits: require('./SortByDigits'),
     SpliceOne: require('./SpliceOne'),
     StableSort: require('./StableSort'),
     Swap: require('./Swap')

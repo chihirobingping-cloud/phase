@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var BitmapText = require('../static/BitmapText');
@@ -11,10 +11,10 @@ var Render = require('./DynamicBitmapTextRender');
 /**
  * @classdesc
  * BitmapText objects work by taking a texture file and an XML or JSON file that describes the font structure.
- * 
+ *
  * During rendering for each letter of the text is rendered to the display, proportionally spaced out and aligned to
  * match the font structure.
- * 
+ *
  * Dynamic Bitmap Text objects are different from Static Bitmap Text in that they invoke a callback for each
  * letter being rendered during the render pass. This callback allows you to manipulate the properties of
  * each letter being rendered, such as its position, scale or tint, allowing you to create interesting effects
@@ -29,12 +29,13 @@ var Render = require('./DynamicBitmapTextRender');
  *
  * To create a BitmapText data files you need a 3rd party app such as:
  *
- * BMFont (Windows, free): http://www.angelcode.com/products/bmfont/
- * Glyph Designer (OS X, commercial): http://www.71squared.com/en/glyphdesigner
- * Littera (Web-based, free): http://kvazars.com/littera/
+ * BMFont (Windows, free): {@link http://www.angelcode.com/products/bmfont/|http://www.angelcode.com/products/bmfont/}
+ * Glyph Designer (OS X, commercial): {@link http://www.71squared.com/en/glyphdesigner|http://www.71squared.com/en/glyphdesigner}
+ * Snow BMF (Web-based, free): {@link https://snowb.org//|https://snowb.org/}
+ * Littera (Flash-based, free): {@link http://kvazars.com/littera/|http://kvazars.com/littera/}
  *
  * For most use cases it is recommended to use XML. If you wish to use JSON, the formatting should be equal to the result of
- * converting a valid XML file through the popular X2JS library. An online tool for conversion can be found here: http://codebeautify.org/xmltojson
+ * converting a valid XML file through the popular X2JS library. An online tool for conversion can be found here: {@link http://codebeautify.org/xmltojson|http://codebeautify.org/xmltojson}
  *
  * @class DynamicBitmapText
  * @extends Phaser.GameObjects.BitmapText
@@ -48,7 +49,7 @@ var Render = require('./DynamicBitmapTextRender');
  * @param {string} font - The key of the font to use from the Bitmap Font cache.
  * @param {(string|string[])} [text] - The string, or array of strings, to be set as the content of this Bitmap Text.
  * @param {number} [size] - The font size of this Bitmap Text.
- * @param {integer} [align=0] - The alignment of the text in a multi-line BitmapText object.
+ * @param {number} [align=0] - The alignment of the text in a multi-line BitmapText object.
  */
 var DynamicBitmapText = new Class({
 
@@ -110,7 +111,7 @@ var DynamicBitmapText = new Class({
          * A callback that alters how each character of the Bitmap Text is rendered.
          *
          * @name Phaser.GameObjects.DynamicBitmapText#displayCallback
-         * @type {Phaser.GameObjects.BitmapText.Types.DisplayCallback}
+         * @type {Phaser.Types.GameObjects.BitmapText.DisplayCallback}
          * @since 3.0.0
          */
         this.displayCallback;
@@ -119,12 +120,12 @@ var DynamicBitmapText = new Class({
          * The data object that is populated during rendering, then passed to the displayCallback.
          * You should modify this object then return it back from the callback. It's updated values
          * will be used to render the specific glyph.
-         * 
+         *
          * Please note that if you need a reference to this object locally in your game code then you
          * should shallow copy it, as it's updated and re-used for every glyph in the text.
          *
          * @name Phaser.GameObjects.DynamicBitmapText#callbackData
-         * @type {Phaser.GameObjects.BitmapText.Types.DisplayCallbackConfig}
+         * @type {Phaser.Types.GameObjects.BitmapText.DisplayCallbackConfig}
          * @since 3.11.0
          */
         this.callbackData = {
@@ -155,7 +156,7 @@ var DynamicBitmapText = new Class({
      * @param {number} width - The width of the crop.
      * @param {number} height - The height of the crop.
      *
-     * @return {Phaser.GameObjects.DynamicBitmapText} This Game Object.
+     * @return {this} This Game Object.
      */
     setSize: function (width, height)
     {
@@ -168,7 +169,7 @@ var DynamicBitmapText = new Class({
     /**
      * Set a callback that alters how each character of the Bitmap Text is rendered.
      *
-     * The callback receives a {@link Phaser.GameObjects.BitmapText.Types.DisplayCallbackConfig} object that contains information about the character that's
+     * The callback receives a {@link Phaser.Types.GameObjects.BitmapText.DisplayCallbackConfig} object that contains information about the character that's
      * about to be rendered.
      *
      * It should return an object with `x`, `y`, `scale` and `rotation` properties that will be used instead of the
@@ -177,9 +178,9 @@ var DynamicBitmapText = new Class({
      * @method Phaser.GameObjects.DynamicBitmapText#setDisplayCallback
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.BitmapText.Types.DisplayCallback} callback - The display callback to set.
+     * @param {Phaser.Types.GameObjects.BitmapText.DisplayCallback} callback - The display callback to set.
      *
-     * @return {Phaser.GameObjects.DynamicBitmapText} This Game Object.
+     * @return {this} This Game Object.
      */
     setDisplayCallback: function (callback)
     {
@@ -196,7 +197,7 @@ var DynamicBitmapText = new Class({
      *
      * @param {number} value - The horizontal scroll position to set.
      *
-     * @return {Phaser.GameObjects.DynamicBitmapText} This Game Object.
+     * @return {this} This Game Object.
      */
     setScrollX: function (value)
     {
@@ -213,7 +214,7 @@ var DynamicBitmapText = new Class({
      *
      * @param {number} value - The vertical scroll position to set.
      *
-     * @return {Phaser.GameObjects.DynamicBitmapText} This Game Object.
+     * @return {this} This Game Object.
      */
     setScrollY: function (value)
     {

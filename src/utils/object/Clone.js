@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -10,9 +10,9 @@
  * @function Phaser.Utils.Objects.Clone
  * @since 3.0.0
  *
- * @param {object} obj - the object from which to clone
+ * @param {object} obj - The object to clone.
  *
- * @return {object} a new object with the same properties as the input obj
+ * @return {object} A new object with the same properties as the input object.
  */
 var Clone = function (obj)
 {

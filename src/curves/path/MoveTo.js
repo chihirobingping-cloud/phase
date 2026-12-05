@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -9,15 +9,16 @@ var Vector2 = require('../../math/Vector2');
 
 /**
  * @classdesc
- * A MoveTo Curve is a very simple curve consisting of only a single point. Its intended use is to move the ending point in a Path.
+ * A MoveTo Curve is a very simple curve consisting of only a single point.
+ * Its intended use is to move the ending point in a Path.
  *
  * @class MoveTo
  * @memberof Phaser.Curves
  * @constructor
  * @since 3.0.0
  *
- * @param {number} [x] - `x` pixel coordinate.
- * @param {number} [y] - `y` pixel coordinate.
+ * @param {number} [x=0] - `x` pixel coordinate.
+ * @param {number} [y=0] - `y` pixel coordinate.
  */
 var MoveTo = new Class({
 
@@ -25,8 +26,6 @@ var MoveTo = new Class({
 
     function MoveTo (x, y)
     {
-        //  Skip length calcs in paths
-
         /**
          * Denotes that this Curve does not influence the bounds, points, and drawing of its parent Path. Must be `false` or some methods in the parent Path will throw errors.
          *
@@ -117,7 +116,7 @@ var MoveTo = new Class({
      * @method Phaser.Curves.MoveTo#toJSON
      * @since 3.0.0
      *
-     * @return {Phaser.Curves.Types.JSONCurve} A primitive object with the curve's type and only point.
+     * @return {Phaser.Types.Curves.JSONCurve} A primitive object with the curve's type and only point.
      */
     toJSON: function ()
     {

@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -11,6 +11,8 @@ var EventEmitter = require('eventemitter3');
 var Events = require('./events');
 var FileTypesManager = require('./FileTypesManager');
 var GetFastValue = require('../utils/object/GetFastValue');
+var GetValue = require('../utils/object/GetValue');
+var IsPlainObject = require('../utils/object/IsPlainObject');
 var PluginCache = require('../plugins/PluginCache');
 var SceneEvents = require('../scene/events');
 var XHRSettings = require('./XHRSettings');
@@ -151,9 +153,9 @@ var LoaderPlugin = new Class({
 
         /**
          * If you want to append a URL before the path of any asset you can set this here.
-         * 
+         *
          * Useful if allowing the asset base url to be configured outside of the game code.
-         * 
+         *
          * If you set this property directly then it _must_ end with a "/". Alternatively, call `setBaseURL()` and it'll do it for you.
          *
          * @name Phaser.Loader.LoaderPlugin#baseURL
@@ -177,7 +179,7 @@ var LoaderPlugin = new Class({
          * The default is 32 but you can change this in your Game Config, or by changing this property before the Loader starts.
          *
          * @name Phaser.Loader.LoaderPlugin#maxParallelDownloads
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.maxParallelDownloads = GetFastValue(sceneConfig, 'maxParallelDownloads', gameConfig.loaderMaxParallelDownloads);
@@ -186,7 +188,7 @@ var LoaderPlugin = new Class({
          * xhr specific global settings (can be overridden on a per-file basis)
          *
          * @name Phaser.Loader.LoaderPlugin#xhr
-         * @type {Phaser.Loader.Types.XHRSettingsObject}
+         * @type {Phaser.Types.Loader.XHRSettingsObject}
          * @since 3.0.0
          */
         this.xhr = XHRSettings(
@@ -194,7 +196,8 @@ var LoaderPlugin = new Class({
             GetFastValue(sceneConfig, 'async', gameConfig.loaderAsync),
             GetFastValue(sceneConfig, 'user', gameConfig.loaderUser),
             GetFastValue(sceneConfig, 'password', gameConfig.loaderPassword),
-            GetFastValue(sceneConfig, 'timeout', gameConfig.loaderTimeout)
+            GetFastValue(sceneConfig, 'timeout', gameConfig.loaderTimeout),
+            GetFastValue(sceneConfig, 'withCredentials', gameConfig.loaderWithCredentials)
         );
 
         /**
@@ -207,11 +210,32 @@ var LoaderPlugin = new Class({
         this.crossOrigin = GetFastValue(sceneConfig, 'crossOrigin', gameConfig.loaderCrossOrigin);
 
         /**
+         * Optional load type for image files. `XHR` is the default. Set to `HTMLImageElement` to load images using the Image tag instead.
+         *
+         * @name Phaser.Loader.LoaderPlugin#imageLoadType
+         * @type {string}
+         * @since 3.60.0
+         */
+        this.imageLoadType = GetFastValue(sceneConfig, 'imageLoadType', gameConfig.loaderImageLoadType);
+
+        /**
+         * An array of all schemes that the Loader considers as being 'local'.
+         *
+         * This is populated by the `Phaser.Core.Config#loaderLocalScheme` game configuration setting and defaults to
+         * `[ 'file://', 'capacitor://' ]`. Additional local schemes can be added to this array as needed.
+         *
+         * @name Phaser.Loader.LoaderPlugin#localSchemes
+         * @type {string[]}
+         * @since 3.60.0
+         */
+        this.localSchemes = GetFastValue(sceneConfig, 'localScheme', gameConfig.loaderLocalScheme);
+
+        /**
          * The total number of files to load. It may not always be accurate because you may add to the Loader during the process
          * of loading, especially if you load a Pack File. Therefore this value can change, but in most cases remains static.
          *
          * @name Phaser.Loader.LoaderPlugin#totalToLoad
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -231,7 +255,7 @@ var LoaderPlugin = new Class({
 
         /**
          * Files are placed in this Set when they're added to the Loader via `addFile`.
-         * 
+         *
          * They are moved to the `inflight` Set when they start loading, and assuming a successful
          * load, to the `queue` Set for further processing.
          *
@@ -245,9 +269,9 @@ var LoaderPlugin = new Class({
 
         /**
          * Files are stored in this Set while they're in the process of being loaded.
-         * 
+         *
          * Upon a successful load they are moved to the `queue` Set.
-         * 
+         *
          * By the end of the load process this Set will be empty.
          *
          * @name Phaser.Loader.LoaderPlugin#inflight
@@ -258,10 +282,10 @@ var LoaderPlugin = new Class({
 
         /**
          * Files are stored in this Set while they're being processed.
-         * 
+         *
          * If the process is successful they are moved to their final destination, which could be
          * a Cache or the Texture Manager.
-         * 
+         *
          * At the end of the load process this Set will be empty.
          *
          * @name Phaser.Loader.LoaderPlugin#queue
@@ -286,7 +310,7 @@ var LoaderPlugin = new Class({
          * This value is reset when you call `Loader.start`.
          *
          * @name Phaser.Loader.LoaderPlugin#totalFailed
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.7.0
          */
@@ -297,7 +321,7 @@ var LoaderPlugin = new Class({
          * This value is reset when you call `Loader.start`.
          *
          * @name Phaser.Loader.LoaderPlugin#totalComplete
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.7.0
          */
@@ -307,11 +331,39 @@ var LoaderPlugin = new Class({
          * The current state of the Loader.
          *
          * @name Phaser.Loader.LoaderPlugin#state
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
         this.state = CONST.LOADER_IDLE;
+
+        /**
+         * The current index being used by multi-file loaders to avoid key clashes.
+         *
+         * @name Phaser.Loader.LoaderPlugin#multiKeyIndex
+         * @type {number}
+         * @private
+         * @since 3.20.0
+         */
+        this.multiKeyIndex = 0;
+
+        /**
+         * The number of times to retry loading a single file before it fails.
+         * 
+         * This property is read by the `File` object when it is created and set to
+         * the internal property of the same name. It's not used by the Loader itself.
+         * 
+         * You can set this value via the Game Config, or you can adjust this property
+         * at any point after the Loader has started. However, it will not apply to files
+         * that have already been added to the Loader, only those added after this value
+         * is changed.
+         *
+         * @name Phaser.Loader.LoaderPlugin#maxRetries
+         * @type {number}
+         * @default 2
+         * @since 3.85.0
+         */
+        this.maxRetries = GetFastValue(sceneConfig, 'maxRetries', gameConfig.loaderMaxRetries);
 
         scene.sys.events.once(SceneEvents.BOOT, this.boot, this);
         scene.sys.events.on(SceneEvents.START, this.pluginStart, this);
@@ -346,9 +398,9 @@ var LoaderPlugin = new Class({
 
     /**
      * If you want to append a URL before the path of any asset you can set this here.
-     * 
+     *
      * Useful if allowing the asset base url to be configured outside of the game code.
-     * 
+     *
      * Once a base URL is set it will affect every file loaded by the Loader from that point on. It does _not_ change any
      * file _already_ being loaded. To reset it, call this method with no arguments.
      *
@@ -357,7 +409,7 @@ var LoaderPlugin = new Class({
      *
      * @param {string} [url] - The URL to use. Leave empty to reset.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader object.
+     * @return {this} This Loader object.
      */
     setBaseURL: function (url)
     {
@@ -388,7 +440,7 @@ var LoaderPlugin = new Class({
      * given as it's an absolute URL.
      *
      * Please note that the path is added before the filename but *after* the baseURL (if set.)
-     * 
+     *
      * Once a path is set it will then affect every file added to the Loader from that point on. It does _not_ change any
      * file _already_ in the load queue. To reset it, call this method with no arguments.
      *
@@ -397,7 +449,7 @@ var LoaderPlugin = new Class({
      *
      * @param {string} [path] - The path to use. Leave empty to reset.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader object.
+     * @return {this} This Loader object.
      */
     setPath: function (path)
     {
@@ -415,9 +467,9 @@ var LoaderPlugin = new Class({
 
     /**
      * An optional prefix that is automatically prepended to the start of every file key.
-     * 
+     *
      * If prefix was `MENU.` and you load an image with the key 'Background' the resulting key would be `MENU.Background`.
-     * 
+     *
      * Once a prefix is set it will then affect every file added to the Loader from that point on. It does _not_ change any
      * file _already_ in the load queue. To reset it, call this method with no arguments.
      *
@@ -426,7 +478,7 @@ var LoaderPlugin = new Class({
      *
      * @param {string} [prefix] - The prefix to use. Leave empty to reset.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader object.
+     * @return {this} This Loader object.
      */
     setPrefix: function (prefix)
     {
@@ -439,9 +491,9 @@ var LoaderPlugin = new Class({
 
     /**
      * Sets the Cross Origin Resource Sharing value used when loading files.
-     * 
+     *
      * Files can override this value on a per-file basis by specifying an alternative `crossOrigin` value in their file config.
-     * 
+     *
      * Once CORs is set it will then affect every file loaded by the Loader from that point on, as long as they don't have
      * their own CORs setting. To reset it, call this method with no arguments.
      *
@@ -452,7 +504,7 @@ var LoaderPlugin = new Class({
      *
      * @param {string} [crossOrigin] - The value to use for the `crossOrigin` property in the load request.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader object.
+     * @return {this} This Loader object.
      */
     setCORS: function (crossOrigin)
     {
@@ -575,7 +627,7 @@ var LoaderPlugin = new Class({
      * @method Phaser.Loader.LoaderPlugin#addPack
      * @since 3.7.0
      *
-     * @param {any} data - The Pack File data to be parsed and each entry of it to added to the load queue.
+     * @param {any} pack - The Pack File data to be parsed and each entry of it to added to the load queue.
      * @param {string} [packKey] - An optional key to use from the pack file data.
      *
      * @return {boolean} `true` if any files were added to the queue, otherwise `false`.
@@ -583,9 +635,14 @@ var LoaderPlugin = new Class({
     addPack: function (pack, packKey)
     {
         //  if no packKey provided we'll add everything to the queue
-        if (packKey && pack.hasOwnProperty(packKey))
+        if (typeof(packKey) === 'string')
         {
-            pack = { packKey: pack[packKey] };
+            var subPack = GetValue(pack, packKey);
+
+            if (subPack)
+            {
+                pack = { packKey: subPack };
+            }
         }
 
         var total = 0;
@@ -598,6 +655,11 @@ var LoaderPlugin = new Class({
         //  Here we go ...
         for (var key in pack)
         {
+            if (!Object.prototype.hasOwnProperty.call(pack, key))
+            {
+                continue;
+            }
+
             var config = pack[key];
 
             //  Any meta data to process?
@@ -633,6 +695,180 @@ var LoaderPlugin = new Class({
         this.setPrefix(currentPrefix);
 
         return (total > 0);
+    },
+
+    /**
+     * Remove the resources listed in an Asset Pack.
+     *
+     * This removes Animations from the Animation Manager, Textures from the Texture Manager, and all other assets from their respective caches.
+     * It doesn't remove the Pack itself from the JSON cache, if it exists there.
+     * If the Pack includes another Pack, its resources will be removed too.
+     *
+     * @method Phaser.Loader.LoaderPlugin#removePack
+     * @since 3.90.0
+     *
+     * @param {(string|object)} packKey - The key of an Asset Pack in the JSON cache, or a Pack File data.
+     * @param {string} [dataKey] - A key in the Pack data, if you want to process only a section of it.
+     */
+    removePack: function (packKey, dataKey)
+    {
+        var animationManager = this.systems.anims;
+        var cacheManager = this.cacheManager;
+        var textureManager = this.textureManager;
+
+        var cacheMap = {
+            animation: 'json',
+            aseprite: 'json',
+            audio: 'audio',
+            audioSprite: 'audio',
+            binary: 'binary',
+            bitmapFont: 'bitmapFont',
+            css: null,
+            glsl: 'shader',
+            html: 'html',
+            json: 'json',
+            obj: 'obj',
+            plugin: null,
+            scenePlugin: null,
+            script: null,
+            spine: 'json',
+            text: 'text',
+            tilemapCSV: 'tilemap',
+            tilemapImpact: 'tilemap',
+            tilemapTiledJSON: 'tilemap',
+            video: 'video',
+            xml: 'xml'
+        };
+
+        var pack;
+
+        if (IsPlainObject(packKey))
+        {
+            pack = packKey;
+        }
+        else
+        {
+            pack = cacheManager.json.get(packKey);
+
+            if (!pack)
+            {
+                console.warn('Asset Pack not found in JSON cache:', packKey);
+
+                return;
+            }
+        }
+
+        if (dataKey)
+        {
+            pack = { _: pack[dataKey] };
+        }
+
+        for (var configKey in pack)
+        {
+            var config = pack[configKey];
+            var prefix = GetFastValue(config, 'prefix', '');
+            var files = GetFastValue(config, 'files');
+            var defaultType = GetFastValue(config, 'defaultType');
+
+            if (Array.isArray(files))
+            {
+                for (var i = 0; i < files.length; i++)
+                {
+                    var file = files[i];
+                    var type = (file.hasOwnProperty('type')) ? file.type : defaultType;
+
+                    if (!type)
+                    {
+                        console.warn('No type:', file);
+
+                        continue;
+                    }
+
+                    var fileKey = prefix + file.key;
+
+                    if (type === 'animation')
+                    {
+                        animationManager.remove(fileKey);
+                    }
+
+                    if (type === 'aseprite' || type === 'atlas' || type === 'atlasXML' || type === 'htmlTexture' || type === 'image' || type === 'multiatlas' || type === 'spritesheet' || type === 'svg' || type === 'texture' || type === 'unityAtlas')
+                    {
+                        textureManager.remove(fileKey);
+
+                        if (!cacheMap[type])
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (type === 'pack')
+                    {
+                        this.removePack(fileKey, file.dataKey);
+
+                        continue;
+                    }
+
+                    if (type === 'spine')
+                    {
+                        var spineAtlas = cacheManager.custom.spine.get(fileKey);
+
+                        if (!spineAtlas)
+                        {
+                            continue;
+                        }
+
+                        var spinePrefix = (spineAtlas.prefix === undefined) ? '' : spineAtlas.prefix;
+
+                        cacheManager.custom.spine.remove(fileKey);
+
+                        var spineTexture = cacheManager.custom.spineTextures.get(fileKey);
+
+                        if (!spineTexture)
+                        {
+                            continue;
+                        }
+
+                        cacheManager.custom.spineTextures.remove(fileKey);
+
+                        for (var j = 0; j < spineTexture.pages.length; j++)
+                        {
+                            var page = spineTexture.pages[j];
+                            var textureKey = spinePrefix + page.name;
+                            var altTextureKey = fileKey + ':' + textureKey;
+
+                            if (textureManager.exists(altTextureKey))
+                            {
+                                textureManager.remove(altTextureKey);
+                            }
+                            else
+                            {
+                                textureManager.remove(textureKey);
+                            }
+                        }
+                    }
+
+                    var cacheName = cacheMap[type];
+
+                    if (cacheName === null)
+                    {
+                        //  Nothing to remove.
+
+                        continue;
+                    }
+
+                    if (!cacheName)
+                    {
+                        console.warn('Unknown type:', type);
+
+                        continue;
+                    }
+
+                    var cache = cacheManager[cacheName];
+
+                    cache.remove(fileKey);
+                }
+            }
+        }
     },
 
     /**
@@ -742,10 +978,10 @@ var LoaderPlugin = new Class({
 
     /**
      * An internal method called by the Loader.
-     * 
+     *
      * It will check to see if there are any more files in the pending list that need loading, and if so it will move
      * them from the list Set into the inflight Set, set their CORs flag and start them loading.
-     * 
+     *
      * It will carrying on doing this for each file in the pending list until it runs out, or hits the max allowed parallel downloads.
      *
      * @method Phaser.Loader.LoaderPlugin#checkLoadQueue
@@ -781,8 +1017,8 @@ var LoaderPlugin = new Class({
     },
 
     /**
-     * An internal method called automatically by the XHRLoader belong to a File.
-     * 
+     * An internal method called automatically by the XHRLoader belonging to a File.
+     *
      * This method will remove the given file from the inflight Set and update the load progress.
      * If the file was successful its `onProcess` method is called, otherwise it is added to the delete queue.
      *
@@ -864,12 +1100,14 @@ var LoaderPlugin = new Class({
                 {
                     //  If we got here then all files the link file needs are ready to add to the cache
                     file.multiFile.addToCache();
+                    file.multiFile.pendingDestroy();
                 }
             }
             else
             {
                 //  If we got here, then the file processed, so let it add itself to its cache
                 file.addToCache();
+                file.pendingDestroy();
             }
         }
 
@@ -922,7 +1160,7 @@ var LoaderPlugin = new Class({
      *
      * @method Phaser.Loader.LoaderPlugin#flagForRemoval
      * @since 3.7.0
-     * 
+     *
      * @param {Phaser.Loader.File} file - The File to be queued for deletion when the Loader completes.
      */
     flagForRemoval: function (file)
@@ -941,7 +1179,7 @@ var LoaderPlugin = new Class({
      * @param {*} data - The JSON data, ready parsed.
      * @param {string} [filename=file.json] - The name to save the JSON file as.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader plugin.
+     * @return {this} This Loader plugin.
      */
     saveJSON: function (data, filename)
     {
@@ -950,7 +1188,7 @@ var LoaderPlugin = new Class({
 
     /**
      * Causes the browser to save the given data as a file to its default Downloads folder.
-     * 
+     *
      * Creates a DOM level anchor link, assigns it as being a `download` anchor, sets the href
      * to be an ObjectURL based on the given data, and then invokes a click event.
      *
@@ -961,7 +1199,7 @@ var LoaderPlugin = new Class({
      * @param {string} [filename=file.json] - The filename to save the file as.
      * @param {string} [filetype=application/json] - The file type to use when saving the file. Defaults to JSON.
      *
-     * @return {Phaser.Loader.LoaderPlugin} This Loader plugin.
+     * @return {this} This Loader plugin.
      */
     save: function (data, filename, filetype)
     {
@@ -1021,6 +1259,8 @@ var LoaderPlugin = new Class({
         this.reset();
 
         this.state = CONST.LOADER_SHUTDOWN;
+
+        this.removeAllListeners();
 
         this.systems.events.off(SceneEvents.UPDATE, this.update, this);
         this.systems.events.off(SceneEvents.SHUTDOWN, this.shutdown, this);

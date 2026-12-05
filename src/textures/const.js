@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -15,9 +15,9 @@ var CONST = {
 
     /**
      * Linear filter type.
-     * 
+     *
      * @name Phaser.Textures.FilterMode.LINEAR
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
@@ -25,14 +25,14 @@ var CONST = {
 
     /**
      * Nearest neighbor filter type.
-     * 
+     *
      * @name Phaser.Textures.FilterMode.NEAREST
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.0.0
      */
     NEAREST: 1
-    
+
 };
 
 module.exports = CONST;

@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var AddToDOM = require('../dom/AddToDOM');
@@ -57,7 +57,7 @@ if (typeof PLUGIN_FBINSTANT)
  * @fires Phaser.Core.Events#VISIBLE
  * @since 3.0.0
  *
- * @param {Phaser.Core.Types.GameConfig} [GameConfig] - The configuration object for your Phaser Game instance.
+ * @param {Phaser.Types.Core.GameConfig} [GameConfig] - The configuration object for your Phaser Game instance.
  */
 var Game = new Class({
 
@@ -88,7 +88,7 @@ var Game = new Class({
 
         /**
          * A reference to an HTML Div Element used as the DOM Element Container.
-         * 
+         *
          * Only set if `createDOMContainer` is `true` in the game config (by default it is `false`) and
          * if you provide a parent element to insert the Phaser Game inside.
          *
@@ -187,13 +187,15 @@ var Game = new Class({
         this.cache = new CacheManager(this);
 
         /**
-         * An instance of the Data Manager
+         * An instance of the Data Manager. This is a global manager, available from any Scene
+         * and allows you to share and exchange your own game-level data or events without having
+         * to use an internal event system.
          *
          * @name Phaser.Game#registry
          * @type {Phaser.Data.DataManager}
          * @since 3.0.0
          */
-        this.registry = new DataManager(this);
+        this.registry = new DataManager(this, new EventEmitter());
 
         /**
          * An instance of the Input Manager.
@@ -244,11 +246,11 @@ var Game = new Class({
          * An instance of the base Sound Manager.
          *
          * The Sound Manager is a global system responsible for the playback and updating of all audio in your game.
-         * 
+         *
          * You can disable the inclusion of the Sound Manager in your build by toggling the webpack `FEATURE_SOUND` flag.
          *
          * @name Phaser.Game#sound
-         * @type {Phaser.Sound.BaseSoundManager}
+         * @type {(Phaser.Sound.NoAudioSoundManager|Phaser.Sound.HTML5AudioSoundManager|Phaser.Sound.WebAudioSoundManager)}
          * @since 3.0.0
          */
         this.sound = null;
@@ -286,7 +288,7 @@ var Game = new Class({
         {
             /**
              * An instance of the Facebook Instant Games Plugin.
-             * 
+             *
              * This will only be available if the plugin has been built into Phaser,
              * or you're using the special Facebook Instant Games custom build.
              *
@@ -339,6 +341,17 @@ var Game = new Class({
          */
         this.hasFocus = false;
 
+        /**
+         * Is the Game currently paused? This will stop everything from updating,
+         * except the `TimeStep` and related RequestAnimationFrame or setTimeout.
+         * Those will continue stepping, but the core Game step will be skipped.
+         *
+         * @name Phaser.Game#isPaused
+         * @type {boolean}
+         * @since 3.60.0
+         */
+        this.isPaused = false;
+
         //  Wait for the DOM Ready event, then call boot.
         DOMContentLoaded(this.boot.bind(this));
     },
@@ -381,6 +394,11 @@ var Game = new Class({
         this.textures.once(TextureEvents.READY, this.texturesReady, this);
 
         this.events.emit(Events.BOOT);
+
+        if (typeof WEBGL_DEBUG && window)
+        {
+            window.PHASER_GAME = this;
+        }
     },
 
     /**
@@ -389,7 +407,7 @@ var Game = new Class({
      *
      * @method Phaser.Game#texturesReady
      * @private
-     * @fires Phaser.Game#ready
+     * @fires Phaser.Game#READY
      * @since 3.12.0
      */
     texturesReady: function ()
@@ -443,11 +461,11 @@ var Game = new Class({
      * It will then render each Scene in turn, via the Renderer. This process emits `prerender` and `postrender` events.
      *
      * @method Phaser.Game#step
-     * @fires Phaser.Core.Events#PRE_STEP_EVENT
-     * @fires Phaser.Core.Events#STEP_EVENT
-     * @fires Phaser.Core.Events#POST_STEP_EVENT
-     * @fires Phaser.Core.Events#PRE_RENDER_EVENT
-     * @fires Phaser.Core.Events#POST_RENDER_EVENT
+     * @fires Phaser.Core.Events#PRE_STEP
+     * @fires Phaser.Core.Events#STEP
+     * @fires Phaser.Core.Events#POST_STEP
+     * @fires Phaser.Core.Events#PRE_RENDER
+     * @fires Phaser.Core.Events#POST_RENDER
      * @since 3.0.0
      *
      * @param {number} time - The current time. Either a High Resolution Timer value if it comes from Request Animation Frame, or Date.now if using SetTimeout.
@@ -458,6 +476,11 @@ var Game = new Class({
         if (this.pendingDestroy)
         {
             return this.runDestroy();
+        }
+
+        if (this.isPaused)
+        {
+            return;
         }
 
         var eventEmitter = this.events;
@@ -510,8 +533,8 @@ var Game = new Class({
      * This process emits `prerender` and `postrender` events, even though nothing actually displays.
      *
      * @method Phaser.Game#headlessStep
-     * @fires Phaser.Game#prerenderEvent
-     * @fires Phaser.Game#postrenderEvent
+     * @fires Phaser.Game#PRE_RENDER
+     * @fires Phaser.Game#POST_RENDER
      * @since 3.2.0
      *
      * @param {number} time - The current time. Either a High Resolution Timer value if it comes from Request Animation Frame, or Date.now if using SetTimeout.
@@ -519,25 +542,40 @@ var Game = new Class({
      */
     headlessStep: function (time, delta)
     {
+        if (this.pendingDestroy)
+        {
+            return this.runDestroy();
+        }
+
+        if (this.isPaused)
+        {
+            return;
+        }
+
         var eventEmitter = this.events;
 
-        //  Global Managers
+        //  Global Managers like Input and Sound update in the prestep
 
         eventEmitter.emit(Events.PRE_STEP, time, delta);
 
+        //  This is mostly meant for user-land code and plugins
+
         eventEmitter.emit(Events.STEP, time, delta);
 
-        //  Scenes
+        //  Update the Scene Manager and all active Scenes
 
         this.scene.update(time, delta);
+
+        //  Our final event before rendering starts
 
         eventEmitter.emit(Events.POST_STEP, time, delta);
 
         //  Render
+        this.scene.isProcessing = false;
 
-        eventEmitter.emit(Events.PRE_RENDER);
+        eventEmitter.emit(Events.PRE_RENDER, null, time, delta);
 
-        eventEmitter.emit(Events.POST_RENDER);
+        eventEmitter.emit(Events.POST_RENDER, null, time, delta);
     },
 
     /**
@@ -557,6 +595,29 @@ var Game = new Class({
     },
 
     /**
+     * This will pause the entire game and emit a `PAUSE` event.
+     *
+     * All of Phaser's internal systems will be paused and the game will not re-render.
+     *
+     * Note that it does not pause any Loader requests that are currently in-flight.
+     *
+     * @method Phaser.Game#pause
+     * @fires Phaser.Core.Events#PAUSE
+     * @since 3.60.0
+     */
+    pause: function ()
+    {
+        var wasPaused = this.isPaused;
+
+        this.isPaused = true;
+
+        if (!wasPaused)
+        {
+            this.events.emit(Events.PAUSE);
+        }
+    },
+
+    /**
      * Called automatically by the Visibility Handler.
      * This will resume the main loop and then emit a resume event.
      *
@@ -569,7 +630,28 @@ var Game = new Class({
     {
         this.loop.resume();
 
-        this.events.emit(Events.RESUME);
+        this.events.emit(Events.RESUME, this.loop.pauseDuration);
+    },
+
+    /**
+     * This will resume the entire game and emit a `RESUME` event.
+     *
+     * All of Phaser's internal systems will be resumed and the game will start rendering again.
+     *
+     * @method Phaser.Game#resume
+     * @fires Phaser.Core.Events#RESUME
+     * @since 3.60.0
+     */
+    resume: function ()
+    {
+        var wasPaused = this.isPaused;
+
+        this.isPaused = false;
+
+        if (wasPaused)
+        {
+            this.events.emit(Events.RESUME, 0);
+        }
     },
 
     /**
@@ -604,11 +686,12 @@ var Game = new Class({
 
     /**
      * Returns the current game frame.
+     *
      * When the game starts running, the frame is incremented every time Request Animation Frame, or Set Timeout, fires.
      *
      * @method Phaser.Game#getFrame
      * @since 3.16.0
-     * 
+     *
      * @return {number} The current game frame.
      */
     getFrame: function ()
@@ -617,26 +700,25 @@ var Game = new Class({
     },
 
     /**
-     * Returns the current game timestamp.
-     * When the game starts running, the frame is incremented every time Request Animation Frame, or Set Timeout, fires.
+     * Returns the time that the current game step started at, as based on `performance.now`.
      *
      * @method Phaser.Game#getTime
      * @since 3.16.0
-     * 
+     *
      * @return {number} The current game timestamp.
      */
     getTime: function ()
     {
-        return this.loop.frame.time;
+        return this.loop.now;
     },
 
     /**
      * Flags this Game instance as needing to be destroyed on the _next frame_, making this an asynchronous operation.
-     * 
+     *
      * It will wait until the current frame has completed and then call `runDestroy` internally.
-     * 
+     *
      * If you need to react to the games eventual destruction, listen for the `DESTROY` event.
-     * 
+     *
      * If you **do not** need to run Phaser again on the same web page you can set the `noReturn` argument to `true` and it will free-up
      * memory being held by the core Phaser plugins. If you do need to create another game instance on the same page, leave this as `false`.
      *
@@ -650,7 +732,7 @@ var Game = new Class({
     destroy: function (removeCanvas, noReturn)
     {
         if (noReturn === undefined) { noReturn = false; }
-        
+
         this.pendingDestroy = true;
 
         this.removeCanvas = removeCanvas;
@@ -666,11 +748,11 @@ var Game = new Class({
      */
     runDestroy: function ()
     {
+        this.scene.destroy();
+
         this.events.emit(Events.DESTROY);
 
         this.events.removeAllListeners();
-
-        this.scene.destroy();
 
         if (this.renderer)
         {
@@ -687,13 +769,13 @@ var Game = new Class({
             }
         }
 
-        if (this.domContainer)
+        if (this.domContainer && this.domContainer.parentNode)
         {
             this.domContainer.parentNode.removeChild(this.domContainer);
         }
 
         this.loop.destroy();
-        
+
         this.pendingDestroy = false;
     }
 

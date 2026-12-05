@@ -1,10 +1,10 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-require('./polyfills');
+require('./polyfills/requestVideoFrame');
 
 var CONST = require('./const');
 var Extend = require('./utils/object/Extend');
@@ -16,13 +16,16 @@ var Extend = require('./utils/object/Extend');
 var Phaser = {
 
     Animations: require('./animations'),
+    BlendModes: require('./renderer/BlendModes'),
     Cache: require('./cache'),
     Cameras: { Scene2D: require('./cameras/2d') },
     Core: require('./core'),
     Class: require('./utils/Class'),
     Data: require('./data'),
     Display: { Masks: require('./display/mask') },
+    DOM: require('./dom'),
     Events: require('./events'),
+    FX: require('./fx'),
     Game: require('./core/Game'),
     GameObjects: {
         DisplayList: require('./gameobjects/DisplayList'),
@@ -33,21 +36,24 @@ var Phaser = {
         BuildGameObject: require('./gameobjects/BuildGameObject'),
         BuildGameObjectAnimation: require('./gameobjects/BuildGameObjectAnimation'),
         GameObject: require('./gameobjects/GameObject'),
-        Graphics: require('./gameobjects/graphics/Graphics.js'),
+        Graphics: require('./gameobjects/graphics/Graphics'),
         Image: require('./gameobjects/image/Image'),
+        Layer: require('./gameobjects/layer/Layer'),
         Sprite: require('./gameobjects/sprite/Sprite'),
-        Text: require('./gameobjects/text/static/Text'),
+        Text: require('./gameobjects/text/Text'),
         Factories: {
             Graphics: require('./gameobjects/graphics/GraphicsFactory'),
             Image: require('./gameobjects/image/ImageFactory'),
+            Layer: require('./gameobjects/layer/LayerFactory'),
             Sprite: require('./gameobjects/sprite/SpriteFactory'),
-            Text: require('./gameobjects/text/static/TextFactory')
+            Text: require('./gameobjects/text/TextFactory')
         },
         Creators: {
             Graphics: require('./gameobjects/graphics/GraphicsCreator'),
             Image: require('./gameobjects/image/ImageCreator'),
+            Layer: require('./gameobjects/layer/LayerCreator'),
             Sprite: require('./gameobjects/sprite/SpriteCreator'),
-            Text: require('./gameobjects/text/static/TextCreator')
+            Text: require('./gameobjects/text/TextCreator')
         }
     },
     Input: require('./input'),
@@ -86,6 +92,7 @@ var Phaser = {
     Plugins: require('./plugins'),
     Renderer: require('./renderer'),
     Scale: require('./scale'),
+    ScaleModes: require('./renderer/ScaleModes'),
     Scene: require('./scene/Scene'),
     Scenes: require('./scene'),
     Structs: require('./structs'),
@@ -94,16 +101,25 @@ var Phaser = {
     Tweens: require('./tweens')
 };
 
-//   Merge in the consts
-
-Phaser = Extend(false, Phaser, CONST);
-
-//  Export it
+//  Merge in the optional plugins and WebGL only features
 
 if (typeof FEATURE_SOUND)
 {
     Phaser.Sound = require('./sound');
 }
+
+//   Merge in the consts
+
+Phaser = Extend(false, Phaser, CONST);
+
+/**
+ * The root types namespace.
+ *
+ * @namespace Phaser.Types
+ * @since 3.17.0
+ */
+
+//  Export it
 
 module.exports = Phaser;
 

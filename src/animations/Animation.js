@@ -1,47 +1,47 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Clamp = require('../math/Clamp');
 var Class = require('../utils/Class');
-var EventEmitter = require('eventemitter3');
 var Events = require('./events');
 var FindClosestInSorted = require('../utils/array/FindClosestInSorted');
 var Frame = require('./AnimationFrame');
 var GetValue = require('../utils/object/GetValue');
+var SortByDigits = require('../utils/array/SortByDigits');
 
 /**
  * @classdesc
  * A Frame based Animation.
  *
- * This consists of a key, some default values (like the frame rate) and a bunch of Frame objects.
+ * Animations in Phaser consist of a sequence of `AnimationFrame` objects, which are managed by
+ * this class, along with properties that impact playback, such as the animations frame rate
+ * or delay.
  *
- * The Animation Manager creates these. Game Objects don't own an instance of these directly.
- * Game Objects have the Animation Component, which are like playheads to global Animations (these objects)
- * So multiple Game Objects can have playheads all pointing to this one Animation instance.
+ * This class contains all of the properties and methods needed to handle playback of the animation
+ * directly to an `AnimationState` instance, which is owned by a Sprite, or similar Game Object.
+ *
+ * You don't typically create an instance of this class directly, but instead go via
+ * either the `AnimationManager` or the `AnimationState` and use their `create` methods,
+ * depending on if you need a global animation, or local to a specific Sprite.
  *
  * @class Animation
  * @memberof Phaser.Animations
- * @extends Phaser.Events.EventEmitter
  * @constructor
  * @since 3.0.0
  *
  * @param {Phaser.Animations.AnimationManager} manager - A reference to the global Animation Manager
  * @param {string} key - The unique identifying string for this animation.
- * @param {Phaser.Animations.Types.Animation} config - The Animation configuration.
+ * @param {Phaser.Types.Animations.Animation} config - The Animation configuration.
  */
 var Animation = new Class({
-
-    Extends: EventEmitter,
 
     initialize:
 
     function Animation (manager, key, config)
     {
-        EventEmitter.call(this);
-
         /**
          * A reference to the global Animation Manager.
          *
@@ -80,14 +80,15 @@ var Animation = new Class({
         this.frames = this.getFrames(
             manager.textureManager,
             GetValue(config, 'frames', []),
-            GetValue(config, 'defaultTextureKey', null)
+            GetValue(config, 'defaultTextureKey', null),
+            GetValue(config, 'sortFrames', true)
         );
 
         /**
          * The frame rate of playback in frames per second (default 24 if duration is null)
          *
          * @name Phaser.Animations.Animation#frameRate
-         * @type {integer}
+         * @type {number}
          * @default 24
          * @since 3.0.0
          */
@@ -99,47 +100,26 @@ var Animation = new Class({
          * otherwise the `frameRate` is derived from `duration`.
          *
          * @name Phaser.Animations.Animation#duration
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.duration = GetValue(config, 'duration', null);
-
-        if (this.duration === null && this.frameRate === null)
-        {
-            //  No duration or frameRate given, use default frameRate of 24fps
-            this.frameRate = 24;
-            this.duration = (this.frameRate / this.frames.length) * 1000;
-        }
-        else if (this.duration && this.frameRate === null)
-        {
-            //  Duration given but no frameRate, so set the frameRate based on duration
-            //  I.e. 12 frames in the animation, duration = 4000 ms
-            //  So frameRate is 12 / (4000 / 1000) = 3 fps
-            this.frameRate = this.frames.length / (this.duration / 1000);
-        }
-        else
-        {
-            //  frameRate given, derive duration from it (even if duration also specified)
-            //  I.e. 15 frames in the animation, frameRate = 30 fps
-            //  So duration is 15 / 30 = 0.5 * 1000 (half a second, or 500ms)
-            this.duration = (this.frames.length / this.frameRate) * 1000;
-        }
 
         /**
          * How many ms per frame, not including frame specific modifiers.
          *
          * @name Phaser.Animations.Animation#msPerFrame
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
-        this.msPerFrame = 1000 / this.frameRate;
+        this.msPerFrame;
 
         /**
          * Skip frames if the time lags, or always advanced anyway?
          *
          * @name Phaser.Animations.Animation#skipMissedFrames
          * @type {boolean}
-         * @default false
+         * @default true
          * @since 3.0.0
          */
         this.skipMissedFrames = GetValue(config, 'skipMissedFrames', true);
@@ -148,7 +128,7 @@ var Animation = new Class({
          * The delay in ms before the playback will begin.
          *
          * @name Phaser.Animations.Animation#delay
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -158,7 +138,7 @@ var Animation = new Class({
          * Number of times to repeat the animation. Set to -1 to repeat forever.
          *
          * @name Phaser.Animations.Animation#repeat
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -168,7 +148,7 @@ var Animation = new Class({
          * The delay in ms before the a repeat play starts.
          *
          * @name Phaser.Animations.Animation#repeatDelay
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -183,6 +163,19 @@ var Animation = new Class({
          * @since 3.0.0
          */
         this.yoyo = GetValue(config, 'yoyo', false);
+
+        /**
+         * If the animation has a delay set, before playback will begin, this
+         * controls when the first frame is set on the Sprite. If this property
+         * is 'false' then the frame is set only after the delay has expired.
+         * This is the default behavior.
+         *
+         * @name Phaser.Animations.Animation#showBeforeDelay
+         * @type {boolean}
+         * @default false
+         * @since 3.60.0
+         */
+        this.showBeforeDelay = GetValue(config, 'showBeforeDelay', false);
 
         /**
          * Should the GameObject's `visible` property be set to `true` when the animation starts to play?
@@ -205,6 +198,16 @@ var Animation = new Class({
         this.hideOnComplete = GetValue(config, 'hideOnComplete', false);
 
         /**
+         * Start playback of this animation from a random frame?
+         *
+         * @name Phaser.Animations.Animation#randomFrame
+         * @type {boolean}
+         * @default false
+         * @since 3.60.0
+         */
+        this.randomFrame = GetValue(config, 'randomFrame', false);
+
+        /**
          * Global pause. All Game Objects using this Animation instance are impacted by this property.
          *
          * @name Phaser.Animations.Animation#paused
@@ -214,8 +217,65 @@ var Animation = new Class({
          */
         this.paused = false;
 
-        this.manager.on(Events.PAUSE_ALL, this.pause, this);
-        this.manager.on(Events.RESUME_ALL, this.resume, this);
+        this.calculateDuration(this, this.getTotalFrames(), this.duration, this.frameRate);
+
+        if (this.manager.on)
+        {
+            this.manager.on(Events.PAUSE_ALL, this.pause, this);
+            this.manager.on(Events.RESUME_ALL, this.resume, this);
+        }
+    },
+
+    /**
+     * Gets the total number of frames in this animation.
+     *
+     * @method Phaser.Animations.Animation#getTotalFrames
+     * @since 3.50.0
+     *
+     * @return {number} The total number of frames in this animation.
+     */
+    getTotalFrames: function ()
+    {
+        return this.frames.length;
+    },
+
+    /**
+     * Calculates the duration, frame rate and msPerFrame values.
+     *
+     * @method Phaser.Animations.Animation#calculateDuration
+     * @since 3.50.0
+     *
+     * @param {Phaser.Animations.Animation} target - The target to set the values on.
+     * @param {number} totalFrames - The total number of frames in the animation.
+     * @param {?number} [duration] - The duration to calculate the frame rate from. Pass `null` if you wish to set the `frameRate` instead.
+     * @param {?number} [frameRate] - The frame rate to calculate the duration from.
+     */
+    calculateDuration: function (target, totalFrames, duration, frameRate)
+    {
+        if (duration === null && frameRate === null)
+        {
+            //  No duration or frameRate given, use default frameRate of 24fps
+            target.frameRate = 24;
+            target.duration = (24 / totalFrames) * 1000;
+        }
+        else if (duration && frameRate === null)
+        {
+            //  Duration given but no frameRate, so set the frameRate based on duration
+            //  I.e. 12 frames in the animation, duration = 4000 ms
+            //  So frameRate is 12 / (4000 / 1000) = 3 fps
+            target.duration = duration;
+            target.frameRate = totalFrames / (duration / 1000);
+        }
+        else
+        {
+            //  frameRate given, derive duration from it (even if duration also specified)
+            //  I.e. 15 frames in the animation, frameRate = 30 fps
+            //  So duration is 15 / 30 = 0.5 * 1000 (half a second, or 500ms)
+            target.frameRate = frameRate;
+            target.duration = (totalFrames / frameRate) * 1000;
+        }
+
+        target.msPerFrame = 1000 / target.frameRate;
     },
 
     /**
@@ -224,9 +284,9 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#addFrame
      * @since 3.0.0
      *
-     * @param {(string|Phaser.Animations.Types.AnimationFrame[])} config - [description]
+     * @param {(string|Phaser.Types.Animations.AnimationFrame[])} config - Either a string, in which case it will use all frames from a texture with the matching key, or an array of Animation Frame configuration objects.
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     addFrame: function (config)
     {
@@ -239,10 +299,10 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#addFrameAt
      * @since 3.0.0
      *
-     * @param {integer} index - The index to insert the frame at within the animation.
-     * @param {(string|Phaser.Animations.Types.AnimationFrame[])} config - [description]
+     * @param {number} index - The index to insert the frame at within the animation.
+     * @param {(string|Phaser.Types.Animations.AnimationFrame[])} config - Either a string, in which case it will use all frames from a texture with the matching key, or an array of Animation Frame configuration objects.
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     addFrameAt: function (index, config)
     {
@@ -278,7 +338,7 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#checkFrame
      * @since 3.0.0
      *
-     * @param {integer} index - The index to be checked.
+     * @param {number} index - The index to be checked.
      *
      * @return {boolean} `true` if the index is valid, otherwise `false`.
      */
@@ -288,56 +348,30 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
-     *
-     * @method Phaser.Animations.Animation#completeAnimation
-     * @protected
-     * @since 3.0.0
-     *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
-     */
-    completeAnimation: function (component)
-    {
-        if (this.hideOnComplete)
-        {
-            component.parent.visible = false;
-        }
-
-        component.stop();
-    },
-
-    /**
-     * [description]
+     * Called internally when this Animation first starts to play.
+     * Sets the accumulator and nextTick properties.
      *
      * @method Phaser.Animations.Animation#getFirstTick
      * @protected
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
-     * @param {boolean} [includeDelay=true] - [description]
+     * @param {Phaser.Animations.AnimationState} state - The Animation State belonging to the Game Object invoking this call.
      */
-    getFirstTick: function (component, includeDelay)
+    getFirstTick: function (state)
     {
-        if (includeDelay === undefined) { includeDelay = true; }
-
         //  When is the first update due?
-        component.accumulator = 0;
-        component.nextTick = component.msPerFrame + component.currentFrame.duration;
+        state.accumulator = 0;
 
-        if (includeDelay)
-        {
-            component.nextTick += component._delay;
-        }
+        state.nextTick = (state.currentFrame.duration) ? state.currentFrame.duration : state.msPerFrame;
     },
 
     /**
      * Returns the AnimationFrame at the provided index
      *
      * @method Phaser.Animations.Animation#getFrameAt
-     * @protected
      * @since 3.0.0
      *
-     * @param {integer} index - The index in the AnimationFrame array
+     * @param {number} index - The index in the AnimationFrame array
      *
      * @return {Phaser.Animations.AnimationFrame} The frame at the index provided from the animation sequence
      */
@@ -347,19 +381,21 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Creates AnimationFrame instances based on the given frame data.
      *
      * @method Phaser.Animations.Animation#getFrames
      * @since 3.0.0
      *
-     * @param {Phaser.Textures.TextureManager} textureManager - [description]
-     * @param {(string|Phaser.Animations.Types.AnimationFrame[])} frames - [description]
-     * @param {string} [defaultTextureKey] - [description]
+     * @param {Phaser.Textures.TextureManager} textureManager - A reference to the global Texture Manager.
+     * @param {(string|Phaser.Types.Animations.AnimationFrame[])} frames - Either a string, in which case it will use all frames from a texture with the matching key, or an array of Animation Frame configuration objects.
+     * @param {string} [defaultTextureKey] - The key to use if no key is set in the frame configuration object.
      *
-     * @return {Phaser.Animations.AnimationFrame[]} [description]
+     * @return {Phaser.Animations.AnimationFrame[]} An array of newly created AnimationFrame instances.
      */
-    getFrames: function (textureManager, frames, defaultTextureKey)
+    getFrames: function (textureManager, frames, defaultTextureKey, sortFrames)
     {
+        if (sortFrames === undefined) { sortFrames = true; }
+
         var out = [];
         var prev;
         var animationFrame;
@@ -372,12 +408,24 @@ var Animation = new Class({
         {
             textureKey = frames;
 
+            if (!textureManager.exists(textureKey))
+            {
+                console.warn('Texture "%s" not found', textureKey);
+
+                return out;
+            }
+
             var texture = textureManager.get(textureKey);
             var frameKeys = texture.getFrameNames();
 
+            if (sortFrames)
+            {
+                SortByDigits(frameKeys);
+            }
+
             frames = [];
 
-            frameKeys.forEach(function (idx, value)
+            frameKeys.forEach(function (value)
             {
                 frames.push({ key: textureKey, frame: value });
             });
@@ -404,6 +452,13 @@ var Animation = new Class({
 
             //  The actual texture frame
             var textureFrame = textureManager.getFrame(key, frame);
+
+            if (!textureFrame)
+            {
+                console.warn('Texture "%s" not found', key);
+
+                continue;
+            }
 
             animationFrame = new Frame(key, frame, index, textureFrame);
 
@@ -449,64 +504,18 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Called internally. Sets the accumulator and nextTick values of the current Animation.
      *
      * @method Phaser.Animations.Animation#getNextTick
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
+     * @param {Phaser.Animations.AnimationState} state - The Animation State belonging to the Game Object invoking this call.
      */
-    getNextTick: function (component)
+    getNextTick: function (state)
     {
-        // accumulator += delta * _timeScale
-        // after a large delta surge (perf issue for example) we need to adjust for it here
+        state.accumulator -= state.nextTick;
 
-        //  When is the next update due?
-        component.accumulator -= component.nextTick;
-
-        component.nextTick = component.msPerFrame + component.currentFrame.duration;
-    },
-
-    /**
-     * Loads the Animation values into the Animation Component.
-     *
-     * @method Phaser.Animations.Animation#load
-     * @private
-     * @since 3.0.0
-     *
-     * @param {Phaser.GameObjects.Components.Animation} component - The Animation Component to load values into.
-     * @param {integer} startFrame - The start frame of the animation to load.
-     */
-    load: function (component, startFrame)
-    {
-        if (startFrame >= this.frames.length)
-        {
-            startFrame = 0;
-        }
-
-        if (component.currentAnim !== this)
-        {
-            component.currentAnim = this;
-
-            component.frameRate = this.frameRate;
-            component.duration = this.duration;
-            component.msPerFrame = this.msPerFrame;
-            component.skipMissedFrames = this.skipMissedFrames;
-
-            component._delay = this.delay;
-            component._repeat = this.repeat;
-            component._repeatDelay = this.repeatDelay;
-            component._yoyo = this.yoyo;
-        }
-
-        var frame = this.frames[startFrame];
-
-        if (startFrame === 0 && !component.forward)
-        {
-            frame = this.getLastFrame();
-        }
-
-        component.updateFrame(frame);
+        state.nextTick = (state.currentFrame.duration) ? state.currentFrame.duration : state.msPerFrame;
     },
 
     /**
@@ -532,44 +541,42 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#nextFrame
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - The Animation Component to advance.
+     * @param {Phaser.Animations.AnimationState} state - The Animation State to advance.
      */
-    nextFrame: function (component)
+    nextFrame: function (state)
     {
-        var frame = component.currentFrame;
-
-        //  TODO: Add frame skip support
+        var frame = state.currentFrame;
 
         if (frame.isLast)
         {
             //  We're at the end of the animation
 
             //  Yoyo? (happens before repeat)
-            if (component._yoyo)
+            if (state.yoyo)
             {
-                this.handleYoyoFrame(component, false);
+                this.handleYoyoFrame(state, false);
             }
-            else if (component.repeatCounter > 0)
+            else if (state.repeatCounter > 0)
             {
                 //  Repeat (happens before complete)
 
-                if (component._reverse && component.forward)
+                if (state.inReverse && state.forward)
                 {
-                    component.forward = false;
+                    state.forward = false;
                 }
                 else
                 {
-                    this.repeatAnimation(component);
+                    this.repeatAnimation(state);
                 }
             }
             else
             {
-                this.completeAnimation(component);
+                state.complete();
             }
         }
         else
         {
-            this.updateAndGetNextTick(component, frame.nextFrame);
+            this.updateAndGetNextTick(state, frame.nextFrame);
         }
     },
 
@@ -580,34 +587,37 @@ var Animation = new Class({
      * @private
      * @since 3.12.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - The Animation Component to advance.
+     * @param {Phaser.Animations.AnimationState} state - The Animation State to advance.
      * @param {boolean} isReverse - Is animation in reverse mode? (Default: false)
      */
-    handleYoyoFrame: function (component, isReverse)
+    handleYoyoFrame: function (state, isReverse)
     {
         if (!isReverse) { isReverse = false; }
 
-        if (component._reverse === !isReverse && component.repeatCounter > 0)
+        if (state.inReverse === !isReverse && state.repeatCounter > 0)
         {
-            component.forward = isReverse;
+            if (state.repeatDelay === 0 || state.pendingRepeat)
+            {
+                state.forward = isReverse;
+            }
 
-            this.repeatAnimation(component);
+            this.repeatAnimation(state);
 
             return;
         }
 
-        if (component._reverse !== isReverse && component.repeatCounter === 0)
+        if (state.inReverse !== isReverse && state.repeatCounter === 0)
         {
-            this.completeAnimation(component);
+            state.complete();
 
             return;
         }
-        
-        component.forward = isReverse;
 
-        var frame = (isReverse) ? component.currentFrame.nextFrame : component.currentFrame.prevFrame;
+        state.forward = isReverse;
 
-        this.updateAndGetNextTick(component, frame);
+        var frame = (isReverse) ? state.currentFrame.nextFrame : state.currentFrame.prevFrame;
+
+        this.updateAndGetNextTick(state, frame);
     },
 
     /**
@@ -616,7 +626,7 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#getLastFrame
      * @since 3.12.0
      *
-     * @return {Phaser.Animations.AnimationFrame} component - The Animation Last Frame.
+     * @return {Phaser.Animations.AnimationFrame} The last Animation Frame.
      */
     getLastFrame: function ()
     {
@@ -624,49 +634,47 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Called internally when the Animation is playing backwards.
+     * Sets the previous frame, causing a yoyo, repeat, complete or update, accordingly.
      *
      * @method Phaser.Animations.Animation#previousFrame
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
+     * @param {Phaser.Animations.AnimationState} state - The Animation State belonging to the Game Object invoking this call.
      */
-    previousFrame: function (component)
+    previousFrame: function (state)
     {
-        var frame = component.currentFrame;
-
-        //  TODO: Add frame skip support
+        var frame = state.currentFrame;
 
         if (frame.isFirst)
         {
             //  We're at the start of the animation
-
-            if (component._yoyo)
+            if (state.yoyo)
             {
-                this.handleYoyoFrame(component, true);
+                this.handleYoyoFrame(state, true);
             }
-            else if (component.repeatCounter > 0)
+            else if (state.repeatCounter > 0)
             {
-                if (component._reverse && !component.forward)
+                if (state.inReverse && !state.forward)
                 {
-                    component.currentFrame = this.getLastFrame();
-                    this.repeatAnimation(component);
+                    this.repeatAnimation(state);
                 }
                 else
                 {
                     //  Repeat (happens before complete)
-                    component.forward = true;
-                    this.repeatAnimation(component);
+                    state.forward = true;
+
+                    this.repeatAnimation(state);
                 }
             }
             else
             {
-                this.completeAnimation(component);
+                state.complete();
             }
         }
         else
         {
-            this.updateAndGetNextTick(component, frame.prevFrame);
+            this.updateAndGetNextTick(state, frame.prevFrame);
         }
     },
 
@@ -677,24 +685,26 @@ var Animation = new Class({
      * @private
      * @since 3.12.0
      *
+     * @param {Phaser.Animations.AnimationState} state - The Animation State.
      * @param {Phaser.Animations.AnimationFrame} frame - An Animation frame.
      */
-    updateAndGetNextTick: function (component, frame)
+    updateAndGetNextTick: function (state, frame)
     {
-        component.updateFrame(frame);
+        state.setCurrentFrame(frame);
 
-        this.getNextTick(component);
+        this.getNextTick(state);
     },
 
     /**
-     * [description]
+     * Removes the given AnimationFrame from this Animation instance.
+     * This is a global action. Any Game Object using this Animation will be impacted by this change.
      *
      * @method Phaser.Animations.Animation#removeFrame
      * @since 3.0.0
      *
-     * @param {Phaser.Animations.AnimationFrame} frame - [description]
+     * @param {Phaser.Animations.AnimationFrame} frame - The AnimationFrame to be removed.
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     removeFrame: function (frame)
     {
@@ -715,9 +725,9 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#removeFrameAt
      * @since 3.0.0
      *
-     * @param {integer} index - The index in the AnimationFrame array
+     * @param {number} index - The index in the AnimationFrame array
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     removeFrameAt: function (index)
     {
@@ -729,7 +739,8 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Called internally during playback. Forces the animation to repeat, providing there are enough counts left
+     * in the repeat counter.
      *
      * @method Phaser.Animations.Animation#repeatAnimation
      * @fires Phaser.Animations.Events#ANIMATION_REPEAT
@@ -737,63 +748,47 @@ var Animation = new Class({
      * @fires Phaser.Animations.Events#SPRITE_ANIMATION_KEY_REPEAT
      * @since 3.0.0
      *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
+     * @param {Phaser.Animations.AnimationState} state - The Animation State belonging to the Game Object invoking this call.
      */
-    repeatAnimation: function (component)
+    repeatAnimation: function (state)
     {
-        if (component._pendingStop === 2)
+        if (state._pendingStop === 2)
         {
-            return this.completeAnimation(component);
-        }
-
-        if (component._repeatDelay > 0 && component.pendingRepeat === false)
-        {
-            component.pendingRepeat = true;
-            component.accumulator -= component.nextTick;
-            component.nextTick += component._repeatDelay;
-        }
-        else
-        {
-            component.repeatCounter--;
-
-            component.updateFrame(component.currentFrame[(component.forward) ? 'nextFrame' : 'prevFrame']);
-
-            if (component.isPlaying)
+            if (state._pendingStopValue === 0)
             {
-                this.getNextTick(component);
-
-                component.pendingRepeat = false;
-
-                var frame = component.currentFrame;
-                var parent = component.parent;
-
-                this.emit(Events.ANIMATION_REPEAT, this, frame);
-
-                parent.emit(Events.SPRITE_ANIMATION_KEY_REPEAT + this.key, this, frame, component.repeatCounter, parent);
-
-                parent.emit(Events.SPRITE_ANIMATION_REPEAT, this, frame, component.repeatCounter, parent);
+                return state.stop();
+            }
+            else
+            {
+                state._pendingStopValue--;
             }
         }
-    },
 
-    /**
-     * Sets the texture frame the animation uses for rendering.
-     *
-     * @method Phaser.Animations.Animation#setFrame
-     * @since 3.0.0
-     *
-     * @param {Phaser.GameObjects.Components.Animation} component - [description]
-     */
-    setFrame: function (component)
-    {
-        //  Work out which frame should be set next on the child, and set it
-        if (component.forward)
+        if (state.repeatDelay > 0 && !state.pendingRepeat)
         {
-            this.nextFrame(component);
+            state.pendingRepeat = true;
+            state.accumulator -= state.nextTick;
+            state.nextTick += state.repeatDelay;
         }
         else
         {
-            this.previousFrame(component);
+            state.repeatCounter--;
+
+            if (state.forward)
+            {
+                state.setCurrentFrame(state.currentFrame.nextFrame);
+            }
+            else
+            {
+                state.setCurrentFrame(state.currentFrame.prevFrame);
+            }
+
+            if (state.isPlaying)
+            {
+                this.getNextTick(state);
+
+                state.handleRepeat();
+            }
         }
     },
 
@@ -803,7 +798,7 @@ var Animation = new Class({
      * @method Phaser.Animations.Animation#toJSON
      * @since 3.0.0
      *
-     * @return {Phaser.Animations.Types.JSONAnimation} [description]
+     * @return {Phaser.Types.Animations.JSONAnimation} The resulting JSONAnimation formatted object.
      */
     toJSON: function ()
     {
@@ -818,7 +813,9 @@ var Animation = new Class({
             repeat: this.repeat,
             repeatDelay: this.repeatDelay,
             yoyo: this.yoyo,
+            showBeforeDelay: this.showBeforeDelay,
             showOnStart: this.showOnStart,
+            randomFrame: this.randomFrame,
             hideOnComplete: this.hideOnComplete
         };
 
@@ -831,21 +828,23 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Called internally whenever frames are added to, or removed from, this Animation.
      *
      * @method Phaser.Animations.Animation#updateFrameSequence
      * @since 3.0.0
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     updateFrameSequence: function ()
     {
         var len = this.frames.length;
         var slice = 1 / (len - 1);
 
+        var frame;
+
         for (var i = 0; i < len; i++)
         {
-            var frame = this.frames[i];
+            frame = this.frames[i];
 
             frame.index = i + 1;
             frame.isFirst = false;
@@ -855,11 +854,21 @@ var Animation = new Class({
             if (i === 0)
             {
                 frame.isFirst = true;
-                frame.isLast = (len === 1);
-                frame.prevFrame = this.frames[len - 1];
-                frame.nextFrame = this.frames[i + 1];
+
+                if (len === 1)
+                {
+                    frame.isLast = true;
+                    frame.nextFrame = frame;
+                    frame.prevFrame = frame;
+                }
+                else
+                {
+                    frame.isLast = false;
+                    frame.prevFrame = this.frames[len - 1];
+                    frame.nextFrame = this.frames[i + 1];
+                }
             }
-            else if (i === len - 1)
+            else if (i === len - 1 && len > 1)
             {
                 frame.isLast = true;
                 frame.prevFrame = this.frames[len - 2];
@@ -876,12 +885,12 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Pauses playback of this Animation. The paused state is set immediately.
      *
      * @method Phaser.Animations.Animation#pause
      * @since 3.0.0
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     pause: function ()
     {
@@ -891,12 +900,12 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Resumes playback of this Animation. The paused state is reset immediately.
      *
      * @method Phaser.Animations.Animation#resume
      * @since 3.0.0
      *
-     * @return {Phaser.Animations.Animation} This Animation object.
+     * @return {this} This Animation object.
      */
     resume: function ()
     {
@@ -906,17 +915,20 @@ var Animation = new Class({
     },
 
     /**
-     * [description]
+     * Destroys this Animation instance. It will remove all event listeners,
+     * remove this animation and its key from the global Animation Manager,
+     * and then destroy all Animation Frames in turn.
      *
      * @method Phaser.Animations.Animation#destroy
      * @since 3.0.0
      */
     destroy: function ()
     {
-        this.removeAllListeners();
-
-        this.manager.off(Events.PAUSE_ALL, this.pause, this);
-        this.manager.off(Events.RESUME_ALL, this.resume, this);
+        if (this.manager.off)
+        {
+            this.manager.off(Events.PAUSE_ALL, this.pause, this);
+            this.manager.off(Events.RESUME_ALL, this.resume, this);
+        }
 
         this.manager.remove(this.key);
 

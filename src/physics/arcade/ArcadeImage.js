@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -24,6 +24,7 @@ var Image = require('../../gameobjects/image/Image');
  * @extends Phaser.Physics.Arcade.Components.Acceleration
  * @extends Phaser.Physics.Arcade.Components.Angular
  * @extends Phaser.Physics.Arcade.Components.Bounce
+ * @extends Phaser.Physics.Arcade.Components.Collision
  * @extends Phaser.Physics.Arcade.Components.Debug
  * @extends Phaser.Physics.Arcade.Components.Drag
  * @extends Phaser.Physics.Arcade.Components.Enable
@@ -31,6 +32,7 @@ var Image = require('../../gameobjects/image/Image');
  * @extends Phaser.Physics.Arcade.Components.Gravity
  * @extends Phaser.Physics.Arcade.Components.Immovable
  * @extends Phaser.Physics.Arcade.Components.Mass
+ * @extends Phaser.Physics.Arcade.Components.Pushable
  * @extends Phaser.Physics.Arcade.Components.Size
  * @extends Phaser.Physics.Arcade.Components.Velocity
  * @extends Phaser.GameObjects.Components.Alpha
@@ -38,8 +40,10 @@ var Image = require('../../gameobjects/image/Image');
  * @extends Phaser.GameObjects.Components.Depth
  * @extends Phaser.GameObjects.Components.Flip
  * @extends Phaser.GameObjects.Components.GetBounds
+ * @extends Phaser.GameObjects.Components.Mask
  * @extends Phaser.GameObjects.Components.Origin
  * @extends Phaser.GameObjects.Components.Pipeline
+ * @extends Phaser.GameObjects.Components.PostPipeline
  * @extends Phaser.GameObjects.Components.ScrollFactor
  * @extends Phaser.GameObjects.Components.Size
  * @extends Phaser.GameObjects.Components.Texture
@@ -50,8 +54,8 @@ var Image = require('../../gameobjects/image/Image');
  * @param {Phaser.Scene} scene - The Scene to which this Game Object belongs. A Game Object can only belong to one Scene at a time.
  * @param {number} x - The horizontal position of this Game Object in the world.
  * @param {number} y - The vertical position of this Game Object in the world.
- * @param {string} texture - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
- * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+ * @param {(string|Phaser.Textures.Texture)} texture - The key, or instance of the Texture this Game Object will use to render with, as stored in the Texture Manager.
+ * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
  */
 var ArcadeImage = new Class({
 
@@ -61,6 +65,7 @@ var ArcadeImage = new Class({
         Components.Acceleration,
         Components.Angular,
         Components.Bounce,
+        Components.Collision,
         Components.Debug,
         Components.Drag,
         Components.Enable,
@@ -68,6 +73,7 @@ var ArcadeImage = new Class({
         Components.Gravity,
         Components.Immovable,
         Components.Mass,
+        Components.Pushable,
         Components.Size,
         Components.Velocity
     ],

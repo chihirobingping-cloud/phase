@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -10,17 +10,6 @@ var GetValue = require('../../utils/object/GetValue');
 var MeasureText = require('./MeasureText');
 
 //  Key: [ Object Key, Default Value ]
-
-/**
- * A custom function that will be responsible for wrapping the text.
- * @callback TextStyleWordWrapCallback
- *
- * @param {string} text - The string to wrap.
- * @param {Phaser.GameObjects.Text} textObject - The Text instance.
- *
- * @return {(string|string[])} Should return the wrapped lines either as an array of lines or as a string with
- * newline characters in place to indicate where breaks should happen.
- */
 
 var propertyMap = {
     fontFamily: [ 'fontFamily', 'Courier' ],
@@ -54,7 +43,7 @@ var propertyMap = {
 /**
  * @classdesc
  * A TextStyle class manages all of the style settings for a Text object.
- * 
+ *
  * Text Game Objects create a TextStyle instance automatically, which is
  * accessed via the `Text.style` property. You do not normally need to
  * instantiate one yourself.
@@ -65,7 +54,7 @@ var propertyMap = {
  * @since 3.0.0
  *
  * @param {Phaser.GameObjects.Text} text - The Text object that this TextStyle is styling.
- * @param {object} style - The style settings to set.
+ * @param {Phaser.Types.GameObjects.Text.TextStyle} style - The style settings to set.
  */
 var TextStyle = new Class({
 
@@ -96,7 +85,7 @@ var TextStyle = new Class({
          * The font size.
          *
          * @name Phaser.GameObjects.TextStyle#fontSize
-         * @type {string}
+         * @type {(string|number)}
          * @default '16px'
          * @since 3.0.0
          */
@@ -124,7 +113,7 @@ var TextStyle = new Class({
          * The text fill color.
          *
          * @name Phaser.GameObjects.TextStyle#color
-         * @type {string}
+         * @type {(string|CanvasGradient|CanvasPattern)}
          * @default '#fff'
          * @since 3.0.0
          */
@@ -134,7 +123,7 @@ var TextStyle = new Class({
          * The text stroke color.
          *
          * @name Phaser.GameObjects.TextStyle#stroke
-         * @type {string}
+         * @type {(string|CanvasGradient|CanvasPattern)}
          * @default '#fff'
          * @since 3.0.0
          */
@@ -224,7 +213,7 @@ var TextStyle = new Class({
          * The maximum number of lines to draw.
          *
          * @name Phaser.GameObjects.TextStyle#maxLines
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -286,7 +275,7 @@ var TextStyle = new Class({
         this.testString;
 
         /**
-         * The amount of horizontal padding adding to the width of the text when calculating the font metrics.
+         * The amount of horizontal padding added to the width of the text when calculating the font metrics.
          *
          * @name Phaser.GameObjects.TextStyle#baselineX
          * @type {number}
@@ -296,7 +285,7 @@ var TextStyle = new Class({
         this.baselineX;
 
         /**
-         * The amount of vertical padding adding to the width of the text when calculating the font metrics.
+         * The amount of vertical padding added to the height of the text when calculating the font metrics.
          *
          * @name Phaser.GameObjects.TextStyle#baselineY
          * @type {number}
@@ -304,6 +293,58 @@ var TextStyle = new Class({
          * @since 3.3.0
          */
         this.baselineY;
+
+        /**
+         * The maximum width of a line of text in pixels. Null means no line wrapping. Setting this
+         * property directly will not re-run the word wrapping algorithm. To change the width and
+         * re-wrap, use {@link Phaser.GameObjects.TextStyle#setWordWrapWidth}.
+         *
+         * @name Phaser.GameObjects.TextStyle#wordWrapWidth
+         * @type {number | null}
+         * @default null
+         * @since 3.24.0
+         */
+        this.wordWrapWidth;
+
+        /**
+         * A custom function that will be responsible for wrapping the text. It will receive two
+         * arguments: text (the string to wrap), textObject (this Text instance). It should return
+         * the wrapped lines either as an array of lines or as a string with newline characters in
+         * place to indicate where breaks should happen. Setting this directly will not re-run the
+         * word wrapping algorithm. To change the callback and re-wrap, use
+         * {@link Phaser.GameObjects.TextStyle#setWordWrapCallback}.
+         *
+         * @name Phaser.GameObjects.TextStyle#wordWrapCallback
+         * @type {TextStyleWordWrapCallback | null}
+         * @default null
+         * @since 3.24.0
+         */
+        this.wordWrapCallback;
+
+        /**
+         * The scope that will be applied when the wordWrapCallback is invoked. Setting this directly will not re-run the
+         * word wrapping algorithm. To change the callback and re-wrap, use
+         * {@link Phaser.GameObjects.TextStyle#setWordWrapCallback}.
+         *
+         * @name Phaser.GameObjects.TextStyle#wordWrapCallbackScope
+         * @type {object | null}
+         * @default null
+         * @since 3.24.0
+         */
+        this.wordWrapCallbackScope;
+
+        /**
+         * Whether or not to use the advanced wrapping algorithm. If true, spaces are collapsed and
+         * whitespace is trimmed from lines. If false, spaces and whitespace are left as is. Setting
+         * this property directly will not re-run the word wrapping algorithm. To change the
+         * advanced setting and re-wrap, use {@link Phaser.GameObjects.TextStyle#setWordWrapWidth}.
+         *
+         * @name Phaser.GameObjects.TextStyle#wordWrapUseAdvanced
+         * @type {boolean}
+         * @default false
+         * @since 3.24.0
+         */
+        this.wordWrapUseAdvanced;
 
         /**
          * The font style, size and family.
@@ -317,23 +358,6 @@ var TextStyle = new Class({
 
         //  Set to defaults + user style
         this.setStyle(style, false, true);
-
-        var metrics = GetValue(style, 'metrics', false);
-
-        //  Provide optional TextMetrics in the style object to avoid the canvas look-up / scanning
-        //  Doing this is reset if you then change the font of this TextStyle after creation
-        if (metrics)
-        {
-            this.metrics = {
-                ascent: GetValue(metrics, 'ascent', 0),
-                descent: GetValue(metrics, 'descent', 0),
-                fontSize: GetValue(metrics, 'fontSize', 0)
-            };
-        }
-        else
-        {
-            this.metrics = MeasureText(this);
-        }
     },
 
     /**
@@ -351,9 +375,9 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setStyle
      * @since 3.0.0
      *
-     * @param {object} style - The style settings to set.
+     * @param {Phaser.Types.GameObjects.Text.TextStyle} style - The style settings to set.
      * @param {boolean} [updateText=true] - Whether to update the text immediately.
-     * @param {boolean} [setDefaults=false] - Use the default values is not set, or the local values.
+     * @param {boolean} [setDefaults=false] - Use the default values if not set, or the local values.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
      */
@@ -361,12 +385,6 @@ var TextStyle = new Class({
     {
         if (updateText === undefined) { updateText = true; }
         if (setDefaults === undefined) { setDefaults = false; }
-
-        //  Avoid type mutation
-        if (style && style.hasOwnProperty('fontSize') && typeof style.fontSize === 'number')
-        {
-            style.fontSize = style.fontSize.toString() + 'px';
-        }
 
         for (var key in propertyMap)
         {
@@ -376,6 +394,10 @@ var TextStyle = new Class({
             {
                 // Callback & scope should be set without processing the values
                 this[key] = GetValue(style, propertyMap[key][0], value);
+            }
+            else if (style && key === 'fontSize' && typeof style.fontSize === 'number')
+            {
+                this[key] = style.fontSize.toString() + 'px';
             }
             else
             {
@@ -401,9 +423,26 @@ var TextStyle = new Class({
             this.color = fill;
         }
 
+        var metrics = GetValue(style, 'metrics', false);
+
+        //  Provide optional TextMetrics in the style object to avoid the canvas look-up / scanning
+        //  Doing this is reset if you then change the font of this TextStyle after creation
+        if (metrics)
+        {
+            this.metrics = {
+                ascent: GetValue(metrics, 'ascent', 0),
+                descent: GetValue(metrics, 'descent', 0),
+                fontSize: GetValue(metrics, 'fontSize', 0)
+            };
+        }
+        else if (updateText || !this.metrics)
+        {
+            this.metrics = MeasureText(this);
+        }
+
         if (updateText)
         {
-            return this.update(true);
+            return this.parent.updateText();
         }
         else
         {
@@ -596,7 +635,7 @@ var TextStyle = new Class({
     },
 
     /**
-     * Set the font size.
+     * Set the font size. Can be a string with a valid CSS unit, i.e. `16px`, or a number.
      *
      * @method Phaser.GameObjects.TextStyle#setFontSize
      * @since 3.0.0
@@ -693,7 +732,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setFill
      * @since 3.0.0
      *
-     * @param {string} color - The text fill color.
+     * @param {(string|CanvasGradient|CanvasPattern)} color - The text fill color.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
      */
@@ -710,7 +749,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setColor
      * @since 3.0.0
      *
-     * @param {string} color - The text fill color.
+     * @param {(string|CanvasGradient|CanvasPattern)} color - The text fill color.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
      */
@@ -724,10 +763,9 @@ var TextStyle = new Class({
     /**
      * Set the resolution used by the Text object.
      *
-     * By default it will be set to match the resolution set in the Game Config,
-     * but you can override it via this method. It allows for much clearer text on High DPI devices,
-     * at the cost of memory because it uses larger internal Canvas textures for the Text.
-     * 
+     * It allows for much clearer text on High DPI devices, at the cost of memory because
+     * it uses larger internal Canvas textures for the Text.
+     *
      * Please use with caution, as the more high res Text you have, the more memory it uses up.
      *
      * @method Phaser.GameObjects.TextStyle#setResolution
@@ -750,7 +788,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setStroke
      * @since 3.0.0
      *
-     * @param {string} color - The stroke color.
+     * @param {(string|CanvasGradient|CanvasPattern)} color - The stroke color.
      * @param {number} thickness - The stroke thickness.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
@@ -779,7 +817,7 @@ var TextStyle = new Class({
 
     /**
      * Set the shadow settings.
-     * 
+     *
      * Calling this method always re-measures the parent Text object,
      * so only call it when you actually change the shadow settings.
      *
@@ -916,7 +954,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setWordWrapWidth
      * @since 3.0.0
      *
-     * @param {number} width - The maximum width of a line in pixels. Set to null to remove wrapping.
+     * @param {number | null} width - The maximum width of a line in pixels. Set to null to remove wrapping.
      * @param {boolean} [useAdvancedWrap=false] - Whether or not to use the advanced wrapping
      * algorithm. If true, spaces are collapsed and whitespace is trimmed from lines. If false,
      * spaces and whitespace are left as is.
@@ -960,14 +998,16 @@ var TextStyle = new Class({
     },
 
     /**
-     * Set the text alignment.
+     * Set the alignment of the text in this Text object.
      *
-     * Expects values like `'left'`, `'right'`, `'center'` or `'justified'`.
+     * The argument can be one of: `left`, `right`, `center` or `justify`.
+     *
+     * Alignment only works if the Text object has more than one line of text.
      *
      * @method Phaser.GameObjects.TextStyle#setAlign
      * @since 3.0.0
      *
-     * @param {string} align - The text alignment.
+     * @param {string} [align='left'] - The text alignment for multi-line text.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
      */
@@ -986,7 +1026,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#setMaxLines
      * @since 3.0.0
      *
-     * @param {integer} [max=0] - The maximum number of lines to draw.
+     * @param {number} [max=0] - The maximum number of lines to draw.
      *
      * @return {Phaser.GameObjects.Text} The parent Text object.
      */
@@ -1005,7 +1045,7 @@ var TextStyle = new Class({
      * @method Phaser.GameObjects.TextStyle#getTextMetrics
      * @since 3.0.0
      *
-     * @return {BitmapTextMetrics} The text metrics.
+     * @return {Phaser.Types.GameObjects.Text.TextMetrics} The text metrics.
      */
     getTextMetrics: function ()
     {

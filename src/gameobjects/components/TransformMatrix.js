@@ -1,10 +1,11 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
+var MATH_CONST = require('../../math/const');
 var Vector2 = require('../../math/Vector2');
 
 /**
@@ -25,8 +26,8 @@ var Vector2 = require('../../math/Vector2');
  * @since 3.0.0
  *
  * @param {number} [a=1] - The Scale X value.
- * @param {number} [b=0] - The Shear Y value.
- * @param {number} [c=0] - The Shear X value.
+ * @param {number} [b=0] - The Skew Y value.
+ * @param {number} [c=0] - The Skew X value.
  * @param {number} [d=1] - The Scale Y value.
  * @param {number} [tx=0] - The Translate X value.
  * @param {number} [ty=0] - The Translate Y value.
@@ -67,6 +68,15 @@ var TransformMatrix = new Class({
             scaleY: 1,
             rotation: 0
         };
+
+        /**
+         * The temporary quad value cache.
+         *
+         * @name Phaser.GameObjects.Components.TransformMatrix#quad
+         * @type {Float32Array}
+         * @since 3.60.0
+         */
+        this.quad = new Float32Array(8);
     },
 
     /**
@@ -91,7 +101,7 @@ var TransformMatrix = new Class({
     },
 
     /**
-     * The Shear Y value.
+     * The Skew Y value.
      *
      * @name Phaser.GameObjects.Components.TransformMatrix#b
      * @type {number}
@@ -112,7 +122,7 @@ var TransformMatrix = new Class({
     },
 
     /**
-     * The Shear X value.
+     * The Skew X value.
      *
      * @name Phaser.GameObjects.Components.TransformMatrix#c
      * @type {number}
@@ -238,7 +248,7 @@ var TransformMatrix = new Class({
     },
 
     /**
-     * The rotation of the Matrix.
+     * The rotation of the Matrix. Value is in radians.
      *
      * @name Phaser.GameObjects.Components.TransformMatrix#rotation
      * @type {number}
@@ -249,13 +259,53 @@ var TransformMatrix = new Class({
 
         get: function ()
         {
-            return Math.acos(this.a / this.scaleX) * (Math.atan(-this.c / this.a) < 0 ? -1 : 1);
+            return Math.acos(this.a / this.scaleX) * ((Math.atan(-this.c / this.a) < 0) ? -1 : 1);
         }
 
     },
 
     /**
-     * The horizontal scale of the Matrix.
+     * The rotation of the Matrix, normalized to be within the Phaser right-handed
+     * clockwise rotation space. Value is in radians.
+     *
+     * @name Phaser.GameObjects.Components.TransformMatrix#rotationNormalized
+     * @type {number}
+     * @readonly
+     * @since 3.19.0
+     */
+    rotationNormalized: {
+
+        get: function ()
+        {
+            var matrix = this.matrix;
+
+            var a = matrix[0];
+            var b = matrix[1];
+            var c = matrix[2];
+            var d = matrix[3];
+
+            if (a || b)
+            {
+                // var r = Math.sqrt(a * a + b * b);
+
+                return (b > 0) ? Math.acos(a / this.scaleX) : -Math.acos(a / this.scaleX);
+            }
+            else if (c || d)
+            {
+                // var s = Math.sqrt(c * c + d * d);
+
+                return MATH_CONST.TAU - ((d > 0) ? Math.acos(-c / this.scaleY) : -Math.acos(c / this.scaleY));
+            }
+            else
+            {
+                return 0;
+            }
+        }
+
+    },
+
+    /**
+     * The decomposed horizontal scale of the Matrix. This value is always positive.
      *
      * @name Phaser.GameObjects.Components.TransformMatrix#scaleX
      * @type {number}
@@ -266,13 +316,13 @@ var TransformMatrix = new Class({
 
         get: function ()
         {
-            return Math.sqrt((this.a * this.a) + (this.c * this.c));
+            return Math.sqrt((this.a * this.a) + (this.b * this.b));
         }
 
     },
 
     /**
-     * The vertical scale of the Matrix.
+     * The decomposed vertical scale of the Matrix. This value is always positive.
      *
      * @name Phaser.GameObjects.Components.TransformMatrix#scaleY
      * @type {number}
@@ -283,7 +333,7 @@ var TransformMatrix = new Class({
 
         get: function ()
         {
-            return Math.sqrt((this.b * this.b) + (this.d * this.d));
+            return Math.sqrt((this.c * this.c) + (this.d * this.d));
         }
 
     },
@@ -386,7 +436,7 @@ var TransformMatrix = new Class({
 
     /**
      * Multiply this Matrix by the given Matrix.
-     * 
+     *
      * If an `out` Matrix is given then the results will be stored in it.
      * If it is not given, this matrix will be updated in place instead.
      * Use an `out` Matrix if you do not wish to mutate this matrix.
@@ -397,7 +447,7 @@ var TransformMatrix = new Class({
      * @param {Phaser.GameObjects.Components.TransformMatrix} rhs - The Matrix to multiply by.
      * @param {Phaser.GameObjects.Components.TransformMatrix} [out] - An optional Matrix to store the results in.
      *
-     * @return {Phaser.GameObjects.Components.TransformMatrix} Either this TransformMatrix, or the `out` Matrix, if given in the arguments.
+     * @return {(this|Phaser.GameObjects.Components.TransformMatrix)} Either this TransformMatrix, or the `out` Matrix, if given in the arguments.
      */
     multiply: function (rhs, out)
     {
@@ -418,21 +468,21 @@ var TransformMatrix = new Class({
         var sourceE = source[4];
         var sourceF = source[5];
 
-        var destinationMatrix = (out === undefined) ? this : out;
+        var destinationMatrix = (out === undefined) ? matrix : out.matrix;
 
-        destinationMatrix.a = (sourceA * localA) + (sourceB * localC);
-        destinationMatrix.b = (sourceA * localB) + (sourceB * localD);
-        destinationMatrix.c = (sourceC * localA) + (sourceD * localC);
-        destinationMatrix.d = (sourceC * localB) + (sourceD * localD);
-        destinationMatrix.e = (sourceE * localA) + (sourceF * localC) + localE;
-        destinationMatrix.f = (sourceE * localB) + (sourceF * localD) + localF;
+        destinationMatrix[0] = (sourceA * localA) + (sourceB * localC);
+        destinationMatrix[1] = (sourceA * localB) + (sourceB * localD);
+        destinationMatrix[2] = (sourceC * localA) + (sourceD * localC);
+        destinationMatrix[3] = (sourceC * localB) + (sourceD * localD);
+        destinationMatrix[4] = (sourceE * localA) + (sourceF * localC) + localE;
+        destinationMatrix[5] = (sourceE * localB) + (sourceF * localD) + localF;
 
         return destinationMatrix;
     },
 
     /**
      * Multiply this Matrix by the matrix given, including the offset.
-     * 
+     *
      * The offsetX is added to the tx value: `offsetX * a + offsetY * c + tx`.
      * The offsetY is added to the ty value: `offsetY * b + offsetY * d + ty`.
      *
@@ -514,16 +564,16 @@ var TransformMatrix = new Class({
     },
 
     /**
-     * Transform a point using this Matrix.
+     * Transform a point in to the local space of this Matrix.
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#transformPoint
      * @since 3.0.0
      *
      * @param {number} x - The x coordinate of the point to transform.
      * @param {number} y - The y coordinate of the point to transform.
-     * @param {(Phaser.Geom.Point|Phaser.Math.Vector2|object)} point - The Point object to store the transformed coordinates.
+     * @param {Phaser.Types.Math.Vector2Like} [point] - Optional Point object to store the transformed coordinates in.
      *
-     * @return {(Phaser.Geom.Point|Phaser.Math.Vector2|object)} The Point containing the transformed coordinates.
+     * @return {Phaser.Types.Math.Vector2Like} The Point containing the transformed coordinates.
      */
     transformPoint: function (x, y, point)
     {
@@ -657,16 +707,14 @@ var TransformMatrix = new Class({
      */
     setToContext: function (ctx)
     {
-        var matrix = this.matrix;
-
-        ctx.setTransform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
+        ctx.setTransform(this);
 
         return ctx;
     },
 
     /**
      * Copy the values in this Matrix to the array given.
-     * 
+     *
      * Where array indexes 0, 1, 2, 3, 4 and 5 are mapped to a, b, c, d, e and f.
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#copyToArray
@@ -728,15 +776,15 @@ var TransformMatrix = new Class({
 
     /**
      * Decompose this Matrix into its translation, scale and rotation values using QR decomposition.
-     * 
+     *
      * The result must be applied in the following order to reproduce the current matrix:
-     * 
+     *
      * translate -> rotate -> scale
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#decomposeMatrix
      * @since 3.0.0
      *
-     * @return {object} The decomposed Matrix.
+     * @return {Phaser.Types.GameObjects.DecomposeMatrixResults} The decomposed Matrix.
      */
     decomposeMatrix: function ()
     {
@@ -822,7 +870,7 @@ var TransformMatrix = new Class({
     /**
      * Takes the `x` and `y` values and returns a new position in the `output` vector that is the inverse of
      * the current matrix with its transformation applied.
-     * 
+     *
      * Can be used to translate points from world to local space.
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#applyInverse
@@ -856,12 +904,77 @@ var TransformMatrix = new Class({
     },
 
     /**
+     * Performs the 8 calculations required to create the vertices of
+     * a quad based on this matrix and the given x/y/xw/yh values.
+     *
+     * The result is stored in `TransformMatrix.quad`, which is returned
+     * from this method.
+     *
+     * @method Phaser.GameObjects.Components.TransformMatrix#setQuad
+     * @since 3.60.0
+     *
+     * @param {number} x - The x value.
+     * @param {number} y - The y value.
+     * @param {number} xw - The xw value.
+     * @param {number} yh - The yh value.
+     * @param {boolean} [roundPixels=false] - Pass the results via Math.round?
+     * @param {Float32Array} [quad] - Optional Float32Array to store the results in. Otherwises uses the local quad array.
+     *
+     * @return {Float32Array} The quad Float32Array.
+     */
+    setQuad: function (x, y, xw, yh, roundPixels, quad)
+    {
+        if (roundPixels === undefined) { roundPixels = false; }
+        if (quad === undefined) { quad = this.quad; }
+
+        var matrix = this.matrix;
+
+        var a = matrix[0];
+        var b = matrix[1];
+        var c = matrix[2];
+        var d = matrix[3];
+        var e = matrix[4];
+        var f = matrix[5];
+
+        if (roundPixels)
+        {
+            quad[0] = Math.floor((x * a + y * c + e) + 0.5);
+            quad[1] = Math.floor((x * b + y * d + f) + 0.5);
+
+            quad[2] = Math.floor((x * a + yh * c + e) + 0.5);
+            quad[3] = Math.floor((x * b + yh * d + f) + 0.5);
+
+            quad[4] = Math.floor((xw * a + yh * c + e) + 0.5);
+            quad[5] = Math.floor((xw * b + yh * d + f) + 0.5);
+
+            quad[6] = Math.floor((xw * a + y * c + e) + 0.5);
+            quad[7] = Math.floor((xw * b + y * d + f) + 0.5);
+        }
+        else
+        {
+            quad[0] = x * a + y * c + e;
+            quad[1] = x * b + y * d + f;
+
+            quad[2] = x * a + yh * c + e;
+            quad[3] = x * b + yh * d + f;
+
+            quad[4] = xw * a + yh * c + e;
+            quad[5] = xw * b + yh * d + f;
+
+            quad[6] = xw * a + y * c + e;
+            quad[7] = xw * b + y * d + f;
+        }
+
+        return quad;
+    },
+
+    /**
      * Returns the X component of this matrix multiplied by the given values.
      * This is the same as `x * a + y * c + e`.
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#getX
      * @since 3.12.0
-     * 
+     *
      * @param {number} x - The x value.
      * @param {number} y - The y value.
      *
@@ -878,7 +991,7 @@ var TransformMatrix = new Class({
      *
      * @method Phaser.GameObjects.Components.TransformMatrix#getY
      * @since 3.12.0
-     * 
+     *
      * @param {number} x - The x value.
      * @param {number} y - The y value.
      *
@@ -887,6 +1000,58 @@ var TransformMatrix = new Class({
     getY: function (x, y)
     {
         return x * this.b + y * this.d + this.f;
+    },
+
+    /**
+     * Returns the X component of this matrix multiplied by the given values.
+     *
+     * This is the same as `x * a + y * c + e`, optionally passing via `Math.round`.
+     *
+     * @method Phaser.GameObjects.Components.TransformMatrix#getXRound
+     * @since 3.50.0
+     *
+     * @param {number} x - The x value.
+     * @param {number} y - The y value.
+     * @param {boolean} [round=false] - Math.round the resulting value?
+     *
+     * @return {number} The calculated x value.
+     */
+    getXRound: function (x, y, round)
+    {
+        var v = this.getX(x, y);
+
+        if (round)
+        {
+            v = Math.floor(v + 0.5);
+        }
+
+        return v;
+    },
+
+    /**
+     * Returns the Y component of this matrix multiplied by the given values.
+     *
+     * This is the same as `x * b + y * d + f`, optionally passing via `Math.round`.
+     *
+     * @method Phaser.GameObjects.Components.TransformMatrix#getYRound
+     * @since 3.50.0
+     *
+     * @param {number} x - The x value.
+     * @param {number} y - The y value.
+     * @param {boolean} [round=false] - Math.round the resulting value?
+     *
+     * @return {number} The calculated y value.
+     */
+    getYRound: function (x, y, round)
+    {
+        var v = this.getY(x, y);
+
+        if (round)
+        {
+            v = Math.floor(v + 0.5);
+        }
+
+        return v;
     },
 
     /**
@@ -913,6 +1078,7 @@ var TransformMatrix = new Class({
     destroy: function ()
     {
         this.matrix = null;
+        this.quad = null;
         this.decomposedMatrix = null;
     }
 

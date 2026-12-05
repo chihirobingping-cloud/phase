@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Body = require('../lib/body/Body');
@@ -24,7 +24,7 @@ var Force = {
      *
      * @param {Phaser.Math.Vector2} force - A Vector that specifies the force to apply.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     applyForce: function (force)
     {
@@ -44,7 +44,7 @@ var Force = {
      * @param {Phaser.Math.Vector2} position - The position in which the force comes from.
      * @param {Phaser.Math.Vector2} force - A Vector that specifies the force to apply.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     applyForceFrom: function (position, force)
     {
@@ -56,12 +56,14 @@ var Force = {
     /**
      * Apply thrust to the forward position of the body.
      *
+     * Use very small values, such as 0.1, depending on the mass and required speed.
+     *
      * @method Phaser.Physics.Matter.Components.Force#thrust
      * @since 3.0.0
      *
      * @param {number} speed - A speed value to be applied to a directional force.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     thrust: function (speed)
     {
@@ -77,12 +79,14 @@ var Force = {
     /**
      * Apply thrust to the left position of the body.
      *
+     * Use very small values, such as 0.1, depending on the mass and required speed.
+     *
      * @method Phaser.Physics.Matter.Components.Force#thrustLeft
      * @since 3.0.0
      *
      * @param {number} speed - A speed value to be applied to a directional force.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     thrustLeft: function (speed)
     {
@@ -98,12 +102,14 @@ var Force = {
     /**
      * Apply thrust to the right position of the body.
      *
+     * Use very small values, such as 0.1, depending on the mass and required speed.
+     *
      * @method Phaser.Physics.Matter.Components.Force#thrustRight
      * @since 3.0.0
      *
      * @param {number} speed - A speed value to be applied to a directional force.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     thrustRight: function (speed)
     {
@@ -119,12 +125,14 @@ var Force = {
     /**
      * Apply thrust to the back position of the body.
      *
+     * Use very small values, such as 0.1, depending on the mass and required speed.
+     *
      * @method Phaser.Physics.Matter.Components.Force#thrustBack
      * @since 3.0.0
      *
      * @param {number} speed - A speed value to be applied to a directional force.
      *
-     * @return {Phaser.GameObjects.GameObject} This Game Object.
+     * @return {this} This Game Object instance.
      */
     thrustBack: function (speed)
     {

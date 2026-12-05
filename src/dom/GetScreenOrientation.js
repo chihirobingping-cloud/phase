@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var CONST = require('../scale/const');
@@ -33,28 +33,27 @@ var GetScreenOrientation = function (width, height)
         return orientation;
     }
 
-    if (screen)
+    if (typeof window.orientation === 'number')
     {
-        return (screen.height > screen.width) ? CONST.PORTRAIT : CONST.LANDSCAPE;
-    }
-    else if (typeof window.orientation === 'number')
-    {
+        //  Do this check first, as iOS supports this, but also has an incomplete window.screen implementation
         //  This may change by device based on "natural" orientation.
-        return (window.orientation === 0 || window.orientation === 180) ? CONST.PORTRAIT : CONST.LANDSCAPE;
+        return (window.orientation === 0 || window.orientation === 180) ? CONST.ORIENTATION.PORTRAIT : CONST.ORIENTATION.LANDSCAPE;
     }
     else if (window.matchMedia)
     {
         if (window.matchMedia('(orientation: portrait)').matches)
         {
-            return CONST.PORTRAIT;
+            return CONST.ORIENTATION.PORTRAIT;
         }
         else if (window.matchMedia('(orientation: landscape)').matches)
         {
-            return CONST.LANDSCAPE;
+            return CONST.ORIENTATION.LANDSCAPE;
         }
     }
-    
-    return (height > width) ? CONST.PORTRAIT : CONST.LANDSCAPE;
+    else
+    {
+        return (height > width) ? CONST.ORIENTATION.PORTRAIT : CONST.ORIENTATION.LANDSCAPE;
+    }
 };
 
 module.exports = GetScreenOrientation;

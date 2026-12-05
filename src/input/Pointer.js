@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Angle = require('../math/angle/Between');
@@ -10,6 +10,7 @@ var Distance = require('../math/distance/DistanceBetween');
 var FuzzyEqual = require('../math/fuzzy/Equal');
 var SmoothStepInterpolation = require('../math/interpolation/SmoothStepInterpolation');
 var Vector2 = require('../math/Vector2');
+var OS = require('../device/OS');
 
 /**
  * @classdesc
@@ -32,7 +33,7 @@ var Vector2 = require('../math/Vector2');
  * @since 3.0.0
  *
  * @param {Phaser.Input.InputManager} manager - A reference to the Input Manager.
- * @param {integer} id - The internal ID of this Pointer.
+ * @param {number} id - The internal ID of this Pointer.
  */
 var Pointer = new Class({
 
@@ -53,7 +54,7 @@ var Pointer = new Class({
          * The internal ID of this Pointer.
          *
          * @name Phaser.Input.Pointer#id
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -63,13 +64,14 @@ var Pointer = new Class({
          * The most recent native DOM Event this Pointer has processed.
          *
          * @name Phaser.Input.Pointer#event
-         * @type {(TouchEvent|MouseEvent)}
+         * @type {(TouchEvent|MouseEvent|WheelEvent)}
          * @since 3.0.0
          */
         this.event;
 
         /**
          * The DOM element the Pointer was pressed down on, taken from the DOM event.
+         * In a default set-up this will be the Canvas that Phaser is rendering to, or the Window element.
          *
          * @name Phaser.Input.Pointer#downElement
          * @type {any}
@@ -80,6 +82,7 @@ var Pointer = new Class({
 
         /**
          * The DOM element the Pointer was released on, taken from the DOM event.
+         * In a default set-up this will be the Canvas that Phaser is rendering to, or the Window element.
          *
          * @name Phaser.Input.Pointer#upElement
          * @type {any}
@@ -90,7 +93,7 @@ var Pointer = new Class({
 
         /**
          * The camera the Pointer interacted with during its last update.
-         * 
+         *
          * A Pointer can only ever interact with one camera at once, which will be the top-most camera
          * in the list should multiple cameras be positioned on-top of each other.
          *
@@ -102,18 +105,36 @@ var Pointer = new Class({
         this.camera = null;
 
         /**
+         * A read-only property that indicates which button was pressed, or released, on the pointer
+         * during the most recent event. It is only set during `up` and `down` events.
+         *
+         * On Touch devices the value is always 0.
+         *
+         * Users may change the configuration of buttons on their pointing device so that if an event's button property
+         * is zero, it may not have been caused by the button that is physically left–most on the pointing device;
+         * however, it should behave as if the left button was clicked in the standard button layout.
+         *
+         * @name Phaser.Input.Pointer#button
+         * @type {number}
+         * @readonly
+         * @default 0
+         * @since 3.18.0
+         */
+        this.button = 0;
+
+        /**
          * 0: No button or un-initialized
          * 1: Left button
          * 2: Right button
          * 4: Wheel button or middle button
          * 8: 4th button (typically the "Browser Back" button)
          * 16: 5th button (typically the "Browser Forward" button)
-         * 
+         *
          * For a mouse configured for left-handed use, the button actions are reversed.
          * In this case, the values are read from right to left.
          *
          * @name Phaser.Input.Pointer#buttons
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -131,9 +152,9 @@ var Pointer = new Class({
 
         /**
          * The previous position of the Pointer in screen space.
-         * 
+         *
          * The old x and y values are stored in here during the InputManager.transformPointer call.
-         * 
+         *
          * Use the properties `velocity`, `angle` and `distance` to create your own gesture recognition.
          *
          * @name Phaser.Input.Pointer#prevPosition
@@ -155,9 +176,9 @@ var Pointer = new Class({
 
         /**
          * The current velocity of the Pointer, based on its current and previous positions.
-         * 
+         *
          * This value is smoothed out each frame, according to the `motionFactor` property.
-         * 
+         *
          * This property is updated whenever the Pointer moves, regardless of any button states. In other words,
          * it changes based on movement alone - a button doesn't have to be pressed first.
          *
@@ -170,9 +191,9 @@ var Pointer = new Class({
 
         /**
          * The current angle the Pointer is moving, in radians, based on its previous and current position.
-         * 
+         *
          * The angle is based on the old position facing to the current position.
-         * 
+         *
          * This property is updated whenever the Pointer moves, regardless of any button states. In other words,
          * it changes based on movement alone - a button doesn't have to be pressed first.
          *
@@ -185,12 +206,12 @@ var Pointer = new Class({
 
         /**
          * The distance the Pointer has moved, based on its previous and current position.
-         * 
+         *
          * This value is smoothed out each frame, according to the `motionFactor` property.
-         * 
+         *
          * This property is updated whenever the Pointer moves, regardless of any button states. In other words,
          * it changes based on movement alone - a button doesn't have to be pressed first.
-         * 
+         *
          * If you need the total distance travelled since the primary buttons was pressed down,
          * then use the `Pointer.getDistance` method.
          *
@@ -203,14 +224,14 @@ var Pointer = new Class({
 
         /**
          * The smoothing factor to apply to the Pointer position.
-         * 
+         *
          * Due to their nature, pointer positions are inherently noisy. While this is fine for lots of games, if you need cleaner positions
          * then you can set this value to apply an automatic smoothing to the positions as they are recorded.
-         * 
+         *
          * The default value of zero means 'no smoothing'.
          * Set to a small value, such as 0.2, to apply an average level of smoothing between positions. You can do this by changing this
          * value directly, or by setting the `input.smoothFactor` property in the Game Config.
-         * 
+         *
          * Positions are only smoothed when the pointer moves. If the primary button on this Pointer enters an Up or Down state, then the position
          * is always precise, and not smoothed.
          *
@@ -223,7 +244,7 @@ var Pointer = new Class({
 
         /**
          * The factor applied to the motion smoothing each frame.
-         * 
+         *
          * This value is passed to the Smooth Step Interpolation that is used to calculate the velocity,
          * angle and distance of the Pointer. It's applied every frame, until the midPoint reaches the current
          * position of the Pointer. 0.2 provides a good average but can be increased if you need a
@@ -240,6 +261,9 @@ var Pointer = new Class({
         /**
          * The x position of this Pointer, translated into the coordinate space of the most recent Camera it interacted with.
          *
+         * If you wish to use this value _outside_ of an input event handler then you should update it first by calling
+         * the `Pointer.updateWorldPoint` method.
+         *
          * @name Phaser.Input.Pointer#worldX
          * @type {number}
          * @default 0
@@ -249,6 +273,9 @@ var Pointer = new Class({
 
         /**
          * The y position of this Pointer, translated into the coordinate space of the most recent Camera it interacted with.
+         *
+         * If you wish to use this value _outside_ of an input event handler then you should update it first by calling
+         * the `Pointer.updateWorldPoint` method.
          *
          * @name Phaser.Input.Pointer#worldY
          * @type {number}
@@ -288,7 +315,7 @@ var Pointer = new Class({
         this.downY = 0;
 
         /**
-         * Time when Button 1 (left button), or Touch, was pressed, used for dragging objects.
+         * The Event timestamp when the first button, or Touch input, was pressed. Used for dragging objects.
          *
          * @name Phaser.Input.Pointer#downTime
          * @type {number}
@@ -318,7 +345,7 @@ var Pointer = new Class({
         this.upY = 0;
 
         /**
-         * Time when Button 1 (left button), or Touch, was released, used for dragging objects.
+         * The Event timestamp when the final button, or Touch input, was released. Used for dragging objects.
          *
          * @name Phaser.Input.Pointer#upTime
          * @type {number}
@@ -348,46 +375,6 @@ var Pointer = new Class({
         this.isDown = false;
 
         /**
-         * A dirty flag for this Pointer, used internally by the Input Plugin.
-         *
-         * @name Phaser.Input.Pointer#dirty
-         * @type {boolean}
-         * @default false
-         * @since 3.0.0
-         */
-        this.dirty = false;
-
-        /**
-         * Is this Pointer considered as being "just down" or not?
-         *
-         * @name Phaser.Input.Pointer#justDown
-         * @type {boolean}
-         * @default false
-         * @since 3.0.0
-         */
-        this.justDown = false;
-
-        /**
-         * Is this Pointer considered as being "just up" or not?
-         *
-         * @name Phaser.Input.Pointer#justUp
-         * @type {boolean}
-         * @default false
-         * @since 3.0.0
-         */
-        this.justUp = false;
-
-        /**
-         * Is this Pointer considered as being "just moved" or not?
-         *
-         * @name Phaser.Input.Pointer#justMoved
-         * @type {boolean}
-         * @default false
-         * @since 3.0.0
-         */
-        this.justMoved = false;
-
-        /**
          * Did the previous input event come from a Touch input (true) or Mouse? (false)
          *
          * @name Phaser.Input.Pointer#wasTouch
@@ -399,7 +386,7 @@ var Pointer = new Class({
 
         /**
          * Did this Pointer get canceled by a touchcancel event?
-         * 
+         *
          * Note: "canceled" is the American-English spelling of "cancelled". Please don't submit PRs correcting it!
          *
          * @name Phaser.Input.Pointer#wasCanceled
@@ -459,13 +446,76 @@ var Pointer = new Class({
         this.active = (id === 0) ? true : false;
 
         /**
-         * Time when this Pointer was most recently updated by the Game step.
+         * Is this pointer Pointer Locked?
          *
-         * @name Phaser.Input.Pointer#time
-         * @type {number}
-         * @since 3.16.0
+         * Only a mouse pointer can be locked and it only becomes locked when requested via
+         * the browsers Pointer Lock API.
+         *
+         * You can request this by calling the `this.input.mouse.requestPointerLock()` method from
+         * a `pointerdown` or `pointerup` event handler.
+         *
+         * @name Phaser.Input.Pointer#locked
+         * @readonly
+         * @type {boolean}
+         * @since 3.19.0
          */
-        this.time = 0;
+        this.locked = false;
+
+        /**
+         * The horizontal scroll amount that occurred due to the user moving a mouse wheel or similar input device.
+         *
+         * @name Phaser.Input.Pointer#deltaX
+         * @type {number}
+         * @default 0
+         * @since 3.18.0
+         */
+        this.deltaX = 0;
+
+        /**
+         * The vertical scroll amount that occurred due to the user moving a mouse wheel or similar input device.
+         * This value will typically be less than 0 if the user scrolls up and greater than zero if scrolling down.
+         *
+         * @name Phaser.Input.Pointer#deltaY
+         * @type {number}
+         * @default 0
+         * @since 3.18.0
+         */
+        this.deltaY = 0;
+
+        /**
+         * The z-axis scroll amount that occurred due to the user moving a mouse wheel or similar input device.
+         *
+         * @name Phaser.Input.Pointer#deltaZ
+         * @type {number}
+         * @default 0
+         * @since 3.18.0
+         */
+        this.deltaZ = 0;
+    },
+
+    /**
+     * Takes a Camera and updates this Pointer's `worldX` and `worldY` values so they are
+     * the result of a translation through the given Camera.
+     *
+     * Note that the values will be automatically replaced the moment the Pointer is
+     * updated by an input event, such as a mouse move, so should be used immediately.
+     *
+     * @method Phaser.Input.Pointer#updateWorldPoint
+     * @since 3.19.0
+     *
+     * @param {Phaser.Cameras.Scene2D.Camera} camera - The Camera which is being tested against.
+     *
+     * @return {this} This Pointer object.
+     */
+    updateWorldPoint: function (camera)
+    {
+        //  Stores the world point inside of tempPoint
+        var temp = camera.getWorldPoint(this.x, this.y);
+
+        this.worldX = temp.x;
+        this.worldY = temp.y;
+
+        return this;
     },
 
     /**
@@ -483,28 +533,6 @@ var Pointer = new Class({
     positionToCamera: function (camera, output)
     {
         return camera.getWorldPoint(this.x, this.y, output);
-    },
-
-    /**
-     * Resets the temporal properties of this Pointer.
-     * This method is called automatically each frame by the Input Manager.
-     *
-     * @method Phaser.Input.Pointer#reset
-     * @private
-     * @since 3.0.0
-     */
-    reset: function (time)
-    {
-        this.dirty = false;
-
-        this.justDown = false;
-        this.justUp = false;
-        this.justMoved = false;
-
-        this.time = time;
-
-        this.movementX = 0;
-        this.movementY = 0;
     },
 
     /**
@@ -563,9 +591,8 @@ var Pointer = new Class({
      * @since 3.0.0
      *
      * @param {MouseEvent} event - The Mouse Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
      */
-    up: function (event, time)
+    up: function (event)
     {
         if ('buttons' in event)
         {
@@ -573,6 +600,8 @@ var Pointer = new Class({
         }
 
         this.event = event;
+
+        this.button = event.button;
 
         this.upElement = event.target;
 
@@ -585,15 +614,17 @@ var Pointer = new Class({
             this.primaryDown = false;
             this.upX = this.x;
             this.upY = this.y;
-            this.upTime = time;
         }
 
-        this.justUp = true;
-        this.isDown = false;
+        if (this.buttons === 0)
+        {
+            //  No more buttons are still down
+            this.isDown = false;
 
-        this.dirty = true;
+            this.upTime = event.timeStamp;
 
-        this.wasTouch = false;
+            this.wasTouch = false;
+        }
     },
 
     /**
@@ -604,9 +635,8 @@ var Pointer = new Class({
      * @since 3.0.0
      *
      * @param {MouseEvent} event - The Mouse Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
      */
-    down: function (event, time)
+    down: function (event)
     {
         if ('buttons' in event)
         {
@@ -614,6 +644,8 @@ var Pointer = new Class({
         }
 
         this.event = event;
+
+        this.button = event.button;
 
         this.downElement = event.target;
 
@@ -626,13 +658,21 @@ var Pointer = new Class({
             this.primaryDown = true;
             this.downX = this.x;
             this.downY = this.y;
-            this.downTime = time;
         }
 
-        this.justDown = true;
-        this.isDown = true;
+        if (OS.macOS && event.ctrlKey)
+        {
+            //  Override button settings on macOS
+            this.buttons = 2;
+            this.primaryDown = false;
+        }
 
-        this.dirty = true;
+        if (!this.isDown)
+        {
+            this.isDown = true;
+
+            this.downTime = event.timeStamp;
+        }
 
         this.wasTouch = false;
     },
@@ -645,9 +685,8 @@ var Pointer = new Class({
      * @since 3.0.0
      *
      * @param {MouseEvent} event - The Mouse Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
      */
-    move: function (event, time)
+    move: function (event)
     {
         if ('buttons' in event)
         {
@@ -659,18 +698,42 @@ var Pointer = new Class({
         //  Sets the local x/y properties
         this.manager.transformPointer(this, event.pageX, event.pageY, true);
 
-        if (this.manager.mouse.locked)
+        if (this.locked)
         {
-            // Multiple DOM events may occur within one frame, but only one Phaser event will fire
-            this.movementX += event.movementX || event.mozMovementX || event.webkitMovementX || 0;
-            this.movementY += event.movementY || event.mozMovementY || event.webkitMovementY || 0;
+            //  Multiple DOM events may occur within one frame, but only one Phaser event will fire
+            this.movementX = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
+            this.movementY = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
         }
 
-        this.justMoved = true;
+        this.moveTime = event.timeStamp;
 
-        this.moveTime = time;
+        this.wasTouch = false;
+    },
 
-        this.dirty = true;
+    /**
+     * Internal method to handle a Mouse Wheel Event.
+     *
+     * @method Phaser.Input.Pointer#wheel
+     * @private
+     * @since 3.18.0
+     *
+     * @param {WheelEvent} event - The Wheel Event to process.
+     */
+    wheel: function (event)
+    {
+        if ('buttons' in event)
+        {
+            this.buttons = event.buttons;
+        }
+
+        this.event = event;
+
+        //  Sets the local x/y properties
+        this.manager.transformPointer(this, event.pageX, event.pageY, false);
+
+        this.deltaX = event.deltaX;
+        this.deltaY = event.deltaY;
+        this.deltaZ = event.deltaZ;
 
         this.wasTouch = false;
     },
@@ -682,41 +745,40 @@ var Pointer = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {TouchEvent} event - The Touch Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
+     * @param {Touch} touch - The Changed Touch from the Touch Event.
+     * @param {TouchEvent} event - The full Touch Event.
      */
-    touchstart: function (event, time)
+    touchstart: function (touch, event)
     {
-        if (event['pointerId'])
+        if (touch['pointerId'])
         {
-            this.pointerId = event.pointerId;
+            this.pointerId = touch.pointerId;
         }
 
-        this.identifier = event.identifier;
-        this.target = event.target;
+        this.identifier = touch.identifier;
+        this.target = touch.target;
         this.active = true;
 
         this.buttons = 1;
 
         this.event = event;
 
-        this.downElement = event.target;
+        this.downElement = touch.target;
 
         //  Sets the local x/y properties
-        this.manager.transformPointer(this, event.pageX, event.pageY, false);
+        this.manager.transformPointer(this, touch.pageX, touch.pageY, false);
 
         this.primaryDown = true;
         this.downX = this.x;
         this.downY = this.y;
-        this.downTime = time;
+        this.downTime = event.timeStamp;
 
-        this.justDown = true;
         this.isDown = true;
-
-        this.dirty = true;
 
         this.wasTouch = true;
         this.wasCanceled = false;
+
+        this.updateMotion();
     },
 
     /**
@@ -726,23 +788,21 @@ var Pointer = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {TouchEvent} event - The Touch Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
+     * @param {Touch} touch - The Changed Touch from the Touch Event.
+     * @param {TouchEvent} event - The full Touch Event.
      */
-    touchmove: function (event, time)
+    touchmove: function (touch, event)
     {
         this.event = event;
 
         //  Sets the local x/y properties
-        this.manager.transformPointer(this, event.pageX, event.pageY, true);
+        this.manager.transformPointer(this, touch.pageX, touch.pageY, true);
 
-        this.justMoved = true;
-
-        this.moveTime = time;
-
-        this.dirty = true;
+        this.moveTime = event.timeStamp;
 
         this.wasTouch = true;
+
+        this.updateMotion();
     },
 
     /**
@@ -752,34 +812,33 @@ var Pointer = new Class({
      * @private
      * @since 3.0.0
      *
-     * @param {TouchEvent} event - The Touch Event to process.
-     * @param {integer} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
+     * @param {Touch} touch - The Changed Touch from the Touch Event.
+     * @param {TouchEvent} event - The full Touch Event.
      */
-    touchend: function (event, time)
+    touchend: function (touch, event)
     {
         this.buttons = 0;
 
         this.event = event;
 
-        this.upElement = event.target;
+        this.upElement = touch.target;
 
         //  Sets the local x/y properties
-        this.manager.transformPointer(this, event.pageX, event.pageY, false);
+        this.manager.transformPointer(this, touch.pageX, touch.pageY, false);
 
         this.primaryDown = false;
         this.upX = this.x;
         this.upY = this.y;
-        this.upTime = time;
+        this.upTime = event.timeStamp;
 
-        this.justUp = true;
         this.isDown = false;
-
-        this.dirty = true;
 
         this.wasTouch = true;
         this.wasCanceled = false;
-        
+
         this.active = false;
+
+        this.updateMotion();
     },
 
     /**
@@ -789,24 +848,30 @@ var Pointer = new Class({
      * @private
      * @since 3.15.0
      *
-     * @param {TouchEvent} event - The Touch Event to process.
+     * @param {Touch} touch - The Changed Touch from the Touch Event.
+     * @param {TouchEvent} event - The full Touch Event.
      */
-    touchcancel: function (event)
+    touchcancel: function (touch, event)
     {
         this.buttons = 0;
 
         this.event = event;
 
+        this.upElement = touch.target;
+
+        //  Sets the local x/y properties
+        this.manager.transformPointer(this, touch.pageX, touch.pageY, false);
+
         this.primaryDown = false;
+        this.upX = this.x;
+        this.upY = this.y;
+        this.upTime = event.timeStamp;
 
-        this.justUp = false;
         this.isDown = false;
-
-        this.dirty = true;
 
         this.wasTouch = true;
         this.wasCanceled = true;
-        
+
         this.active = false;
     },
 
@@ -889,12 +954,77 @@ var Pointer = new Class({
     },
 
     /**
+     * Checks to see if the release of the left button was the most recent activity on this Pointer.
+     *
+     * @method Phaser.Input.Pointer#leftButtonReleased
+     * @since 3.18.0
+     *
+     * @return {boolean} `true` if the release of the left button was the most recent activity on this Pointer.
+     */
+    leftButtonReleased: function ()
+    {
+        return this.buttons === 0 ? (this.button === 0 && !this.isDown) : this.button === 0;
+    },
+
+    /**
+     * Checks to see if the release of the right button was the most recent activity on this Pointer.
+     *
+     * @method Phaser.Input.Pointer#rightButtonReleased
+     * @since 3.18.0
+     *
+     * @return {boolean} `true` if the release of the right button was the most recent activity on this Pointer.
+     */
+    rightButtonReleased: function ()
+    {
+        return this.buttons === 0 ? (this.button === 2 && !this.isDown) : this.button === 2;
+    },
+
+    /**
+     * Checks to see if the release of the middle button was the most recent activity on this Pointer.
+     *
+     * @method Phaser.Input.Pointer#middleButtonReleased
+     * @since 3.18.0
+     *
+     * @return {boolean} `true` if the release of the middle button was the most recent activity on this Pointer.
+     */
+    middleButtonReleased: function ()
+    {
+        return this.buttons === 0 ? (this.button === 1 && !this.isDown) : this.button === 1;
+    },
+
+    /**
+     * Checks to see if the release of the back button was the most recent activity on this Pointer.
+     *
+     * @method Phaser.Input.Pointer#backButtonReleased
+     * @since 3.18.0
+     *
+     * @return {boolean} `true` if the release of the back button was the most recent activity on this Pointer.
+     */
+    backButtonReleased: function ()
+    {
+        return this.buttons === 0 ? (this.button === 3 && !this.isDown) : this.button === 3;
+    },
+
+    /**
+     * Checks to see if the release of the forward button was the most recent activity on this Pointer.
+     *
+     * @method Phaser.Input.Pointer#forwardButtonReleased
+     * @since 3.18.0
+     *
+     * @return {boolean} `true` if the release of the forward button was the most recent activity on this Pointer.
+     */
+    forwardButtonReleased: function ()
+    {
+        return this.buttons === 0 ? (this.button === 4 && !this.isDown) : this.button === 4;
+    },
+
+    /**
      * If the Pointer has a button pressed down at the time this method is called, it will return the
      * distance between the Pointer's `downX` and `downY` values and the current position.
-     * 
+     *
      * If no button is held down, it will return the last recorded distance, based on where
      * the Pointer was when the button was released.
-     * 
+     *
      * If you wish to get the distance being travelled currently, based on the velocity of the Pointer,
      * then see the `Pointer.distance` property.
      *
@@ -918,7 +1048,7 @@ var Pointer = new Class({
     /**
      * If the Pointer has a button pressed down at the time this method is called, it will return the
      * horizontal distance between the Pointer's `downX` and `downY` values and the current position.
-     * 
+     *
      * If no button is held down, it will return the last recorded horizontal distance, based on where
      * the Pointer was when the button was released.
      *
@@ -942,7 +1072,7 @@ var Pointer = new Class({
     /**
      * If the Pointer has a button pressed down at the time this method is called, it will return the
      * vertical distance between the Pointer's `downX` and `downY` values and the current position.
-     * 
+     *
      * If no button is held down, it will return the last recorded vertical distance, based on where
      * the Pointer was when the button was released.
      *
@@ -966,9 +1096,9 @@ var Pointer = new Class({
     /**
      * If the Pointer has a button pressed down at the time this method is called, it will return the
      * duration since the button was pressed down.
-     * 
+     *
      * If no button is held down, it will return the last recorded duration, based on the time
-     * the Pointer button was released.
+     * the last button on the Pointer was released.
      *
      * @method Phaser.Input.Pointer#getDuration
      * @since 3.16.0
@@ -979,7 +1109,7 @@ var Pointer = new Class({
     {
         if (this.isDown)
         {
-            return (this.time - this.downTime);
+            return (this.manager.time - this.downTime);
         }
         else
         {
@@ -990,12 +1120,12 @@ var Pointer = new Class({
     /**
      * If the Pointer has a button pressed down at the time this method is called, it will return the
      * angle between the Pointer's `downX` and `downY` values and the current position.
-     * 
+     *
      * If no button is held down, it will return the last recorded angle, based on where
      * the Pointer was when the button was released.
-     * 
+     *
      * The angle is based on the old position facing to the current position.
-     * 
+     *
      * If you wish to get the current angle, based on the velocity of the Pointer, then
      * see the `Pointer.angle` property.
      *
@@ -1019,31 +1149,31 @@ var Pointer = new Class({
     /**
      * Takes the previous and current Pointer positions and then generates an array of interpolated values between
      * the two. The array will be populated up to the size of the `steps` argument.
-     * 
+     *
      * ```javaScript
      * var points = pointer.getInterpolatedPosition(4);
-     * 
+     *
      * // points[0] = { x: 0, y: 0 }
      * // points[1] = { x: 2, y: 1 }
      * // points[2] = { x: 3, y: 2 }
      * // points[3] = { x: 6, y: 3 }
      * ```
-     * 
+     *
      * Use this if you need to get smoothed values between the previous and current pointer positions. DOM pointer
      * events can often fire faster than the main browser loop, and this will help you avoid janky movement
      * especially if you have an object following a Pointer.
-     * 
+     *
      * Note that if you provide an output array it will only be populated up to the number of steps provided.
      * It will not clear any previous data that may have existed beyond the range of the steps count.
-     * 
+     *
      * Internally it uses the Smooth Step interpolation calculation.
      *
      * @method Phaser.Input.Pointer#getInterpolatedPosition
      * @since 3.11.0
-     * 
-     * @param {integer} [steps=10] - The number of interpolation steps to use.
+     *
+     * @param {number} [steps=10] - The number of interpolation steps to use.
      * @param {array} [out] - An array to store the results in. If not provided a new one will be created.
-     * 
+     *
      * @return {array} An array of interpolated values.
      */
     getInterpolatedPosition: function (steps, out)
@@ -1065,6 +1195,51 @@ var Pointer = new Class({
         }
 
         return out;
+    },
+
+    /**
+     * Fully reset this Pointer back to its unitialized state.
+     *
+     * @method Phaser.Input.Pointer#reset
+     * @since 3.60.0
+     */
+    reset: function ()
+    {
+        this.event = null;
+        this.downElement = null;
+        this.upElement = null;
+
+        this.button = 0;
+        this.buttons = 0;
+
+        this.position.set(0, 0);
+        this.prevPosition.set(0, 0);
+        this.midPoint.set(-1, -1);
+        this.velocity.set(0, 0);
+        this.angle = 0;
+        this.distance = 0;
+        this.worldX = 0;
+        this.worldY = 0;
+        this.downX = 0;
+        this.downY = 0;
+        this.upX = 0;
+        this.upY = 0;
+        this.moveTime = 0;
+        this.upTime = 0;
+        this.downTime = 0;
+        this.primaryDown = false;
+        this.isDown = false;
+        this.wasTouch = false;
+        this.wasCanceled = false;
+        this.movementX = 0;
+        this.movementY = 0;
+        this.identifier = 0;
+        this.pointerId = null;
+        this.deltaX = 0;
+        this.deltaY = 0;
+        this.deltaZ = 0;
+
+        this.active = (this.id === 0) ? true : false;
     },
 
     /**
@@ -1122,6 +1297,25 @@ var Pointer = new Class({
         set: function (value)
         {
             this.position.y = value;
+        }
+
+    },
+
+    /**
+     * Time when this Pointer was most recently updated by a DOM Event.
+     * This comes directly from the `event.timeStamp` property.
+     * If no event has yet taken place, it will return zero.
+     *
+     * @name Phaser.Input.Pointer#time
+     * @type {number}
+     * @readonly
+     * @since 3.16.0
+     */
+    time: {
+
+        get: function ()
+        {
+            return (this.event) ? this.event.timeStamp : 0;
         }
 
     }

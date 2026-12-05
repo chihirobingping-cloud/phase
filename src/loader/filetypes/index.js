@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -11,12 +11,14 @@
 module.exports = {
 
     AnimationJSONFile: require('./AnimationJSONFile'),
+    AsepriteFile: require('./AsepriteFile'),
     AtlasJSONFile: require('./AtlasJSONFile'),
     AtlasXMLFile: require('./AtlasXMLFile'),
     AudioFile: require('./AudioFile'),
     AudioSpriteFile: require('./AudioSpriteFile'),
     BinaryFile: require('./BinaryFile'),
     BitmapFontFile: require('./BitmapFontFile'),
+    CompressedTextureFile: require('./CompressedTextureFile'),
     CSSFile: require('./CSSFile'),
     GLSLFile: require('./GLSLFile'),
     HTML5AudioFile: require('./HTML5AudioFile'),
@@ -26,6 +28,7 @@ module.exports = {
     JSONFile: require('./JSONFile'),
     MultiAtlasFile: require('./MultiAtlasFile'),
     MultiScriptFile: require('./MultiScriptFile'),
+    OBJFile: require('./OBJFile'),
     PackFile: require('./PackFile'),
     PluginFile: require('./PluginFile'),
     SceneFile: require('./SceneFile'),
@@ -38,6 +41,7 @@ module.exports = {
     TilemapImpactFile: require('./TilemapImpactFile'),
     TilemapJSONFile: require('./TilemapJSONFile'),
     UnityAtlasFile: require('./UnityAtlasFile'),
+    VideoFile: require('./VideoFile'),
     XMLFile: require('./XMLFile')
 
 };

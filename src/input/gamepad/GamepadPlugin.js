@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -39,6 +39,9 @@ var InputEvents = require('../events');
  * them via the built-in properties `GamepadPlugin.pad1` to `pad4`, for up to 4 game pads. With a reference
  * to the gamepads you can poll its buttons and axis sticks. See the properties and methods available on
  * the `Gamepad` class for more details.
+ *
+ * As of September 2020 Chrome, and likely other browsers, will soon start to require that games requesting
+ * access to the Gamepad API are running under SSL. They will actively block API access if they are not.
  *
  * For more information about Gamepad support in browsers see the following resources:
  *
@@ -78,7 +81,7 @@ var GamepadPlugin = new Class({
          * A reference to the Scene Systems Settings.
          *
          * @name Phaser.Input.Gamepad.GamepadPlugin#settings
-         * @type {Phaser.Scenes.Types.SettingsObject}
+         * @type {Phaser.Types.Scenes.SettingsObject}
          * @since 3.10.0
          */
         this.settings = this.scene.sys.settings;
@@ -221,6 +224,8 @@ var GamepadPlugin = new Class({
         if (this.enabled)
         {
             this.startListeners();
+
+            this.refreshPads();
         }
 
         this.sceneInputPlugin.pluginEvents.once(InputEvents.SHUTDOWN, this.shutdown, this);
@@ -254,8 +259,6 @@ var GamepadPlugin = new Class({
 
         var handler = function (event)
         {
-            // console.log(event);
-
             if (event.defaultPrevented || !_this.isActive())
             {
                 // Do nothing if event already handled
@@ -294,6 +297,11 @@ var GamepadPlugin = new Class({
         this.target.removeEventListener('gamepaddisconnected', this.onGamepadHandler);
 
         this.sceneInputPlugin.pluginEvents.off(InputEvents.UPDATE, this.update);
+
+        for (var i = 0; i < this.gamepads.length; i++)
+        {
+            this.gamepads[i].removeAllListeners();
+        }
     },
 
     /**
@@ -306,7 +314,7 @@ var GamepadPlugin = new Class({
     {
         for (var i = 0; i < this.gamepads.length; i++)
         {
-            this.gamepads.connected = false;
+            this.gamepads[i].pad.connected = false;
         }
     },
 
@@ -491,8 +499,6 @@ var GamepadPlugin = new Class({
     {
         this.stopListeners();
 
-        this.disconnectAll();
-
         this.removeAllListeners();
     },
 
@@ -527,7 +533,7 @@ var GamepadPlugin = new Class({
      * The total number of connected game pads.
      *
      * @name Phaser.Input.Gamepad.GamepadPlugin#total
-     * @type {integer}
+     * @type {number}
      * @since 3.10.0
      */
     total: {

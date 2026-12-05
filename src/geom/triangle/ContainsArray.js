@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 //  http://www.blackpawn.com/texts/pointinpoly/
@@ -63,7 +63,7 @@ var ContainsArray = function (triangle, points, returnFirst, out)
 
         u = ((dot11 * dot02) - (dot01 * dot12)) * inv;
         v = ((dot00 * dot12) - (dot01 * dot02)) * inv;
-    
+
         if (u >= 0 && v >= 0 && (u + v < 1))
         {
             out.push({ x: points[i].x, y: points[i].y });

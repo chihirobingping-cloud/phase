@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 //  Based on the three.js Curve classes created by [zz85](http://www.lab4games.net/zz85/blog)
@@ -149,7 +149,7 @@ var CubicBezierCurve = new Class({
      * @generic {Phaser.GameObjects.Graphics} G - [graphics,$return]
      *
      * @param {Phaser.GameObjects.Graphics} graphics - The graphics object this curve should be drawn to.
-     * @param {integer} [pointsTotal=32] - The number of intermediary points that make up this curve. A higher number of points will result in a smoother curve.
+     * @param {number} [pointsTotal=32] - The number of intermediary points that make up this curve. A higher number of points will result in a smoother curve.
      *
      * @return {Phaser.GameObjects.Graphics} The graphics object this curve was drawn to. Useful for method chaining.
      */
@@ -179,7 +179,7 @@ var CubicBezierCurve = new Class({
      * @method Phaser.Curves.CubicBezier#toJSON
      * @since 3.0.0
      *
-     * @return {Phaser.Curves.Types.JSONCurve} The JSON object containing this curve data.
+     * @return {Phaser.Types.Curves.JSONCurve} The JSON object containing this curve data.
      */
     toJSON: function ()
     {
@@ -202,7 +202,7 @@ var CubicBezierCurve = new Class({
  * @function Phaser.Curves.CubicBezier.fromJSON
  * @since 3.0.0
  *
- * @param {Phaser.Curves.Types.JSONCurve} data - The JSON object containing this curve data.
+ * @param {Phaser.Types.Curves.JSONCurve} data - The JSON object containing this curve data.
  *
  * @return {Phaser.Curves.CubicBezier} The curve generated from the JSON object.
  */

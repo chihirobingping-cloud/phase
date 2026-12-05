@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -18,8 +18,8 @@ var Extend = require('../utils/object/Extend');
  * @since 3.0.0
  *
  * @param {Phaser.Textures.Texture} texture - The Texture this Frame is a part of.
- * @param {(integer|string)} name - The name of this Frame. The name is unique within the Texture.
- * @param {integer} sourceIndex - The index of the TextureSource that this Frame is a part of.
+ * @param {(number|string)} name - The name of this Frame. The name is unique within the Texture.
+ * @param {number} sourceIndex - The index of the TextureSource that this Frame is a part of.
  * @param {number} x - The x coordinate of the top-left of this Frame.
  * @param {number} y - The y coordinate of the top-left of this Frame.
  * @param {number} width - The width of this Frame.
@@ -63,26 +63,16 @@ var Frame = new Class({
          * The index of the TextureSource in the Texture sources array.
          *
          * @name Phaser.Textures.Frame#sourceIndex
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.sourceIndex = sourceIndex;
 
         /**
-         * A reference to the Texture Source WebGL Texture that this Frame is using.
-         *
-         * @name Phaser.Textures.Frame#glTexture
-         * @type {?WebGLTexture}
-         * @default null
-         * @since 3.11.0
-         */
-        this.glTexture = this.source.glTexture;
-
-        /**
          * X position within the source image to cut from.
          *
          * @name Phaser.Textures.Frame#cutX
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.cutX;
@@ -91,7 +81,7 @@ var Frame = new Class({
          * Y position within the source image to cut from.
          *
          * @name Phaser.Textures.Frame#cutY
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.cutY;
@@ -100,7 +90,7 @@ var Frame = new Class({
          * The width of the area in the source image to cut.
          *
          * @name Phaser.Textures.Frame#cutWidth
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.cutWidth;
@@ -109,7 +99,7 @@ var Frame = new Class({
          * The height of the area in the source image to cut.
          *
          * @name Phaser.Textures.Frame#cutHeight
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.cutHeight;
@@ -118,7 +108,7 @@ var Frame = new Class({
          * The X rendering offset of this Frame, taking trim into account.
          *
          * @name Phaser.Textures.Frame#x
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -128,7 +118,7 @@ var Frame = new Class({
          * The Y rendering offset of this Frame, taking trim into account.
          *
          * @name Phaser.Textures.Frame#y
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -138,7 +128,7 @@ var Frame = new Class({
          * The rendering width of this Frame, taking trim into account.
          *
          * @name Phaser.Textures.Frame#width
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.width;
@@ -147,7 +137,7 @@ var Frame = new Class({
          * The rendering height of this Frame, taking trim into account.
          *
          * @name Phaser.Textures.Frame#height
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.height;
@@ -157,7 +147,7 @@ var Frame = new Class({
          * Precalculated for the renderer.
          *
          * @name Phaser.Textures.Frame#halfWidth
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.halfWidth;
@@ -167,7 +157,7 @@ var Frame = new Class({
          * Precalculated for the renderer.
          *
          * @name Phaser.Textures.Frame#halfHeight
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.halfHeight;
@@ -176,7 +166,7 @@ var Frame = new Class({
          * The x center of this frame, floored.
          *
          * @name Phaser.Textures.Frame#centerX
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.centerX;
@@ -185,7 +175,7 @@ var Frame = new Class({
          * The y center of this frame, floored.
          *
          * @name Phaser.Textures.Frame#centerY
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.centerY;
@@ -241,7 +231,7 @@ var Frame = new Class({
          * 1 = Round
          *
          * @name Phaser.Textures.Frame#autoRound
-         * @type {integer}
+         * @type {number}
          * @default -1
          * @since 3.0.0
          */
@@ -332,6 +322,14 @@ var Frame = new Class({
                 y: 0,
                 width: 0,
                 height: 0
+            },
+            is3Slice: false,
+            scale9: false,
+            scale9Borders: {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 0
             }
         };
 
@@ -339,30 +337,69 @@ var Frame = new Class({
     },
 
     /**
-     * Sets the width, height, x and y of this Frame.
-     * 
-     * This is called automatically by the constructor
-     * and should rarely be changed on-the-fly.
+     * Sets the x and y position within the source image to cut from.
      *
-     * @method Phaser.Textures.Frame#setSize
-     * @since 3.7.0
+     * @method Phaser.Textures.Frame#setCutPosition
+     * @since 3.85.0
      *
-     * @param {integer} width - The width of the frame before being trimmed.
-     * @param {integer} height - The height of the frame before being trimmed.
-     * @param {integer} [x=0] - The x coordinate of the top-left of this Frame.
-     * @param {integer} [y=0] - The y coordinate of the top-left of this Frame.
+     * @param {number} [x=0] - X position within the source image to cut from.
+     * @param {number} [y=0] - Y position within the source image to cut from.
      *
-     * @return {Phaser.Textures.Frame} This Frame object.
+     * @return {this} This Frame object.
      */
-    setSize: function (width, height, x, y)
+    setCutPosition: function (x, y)
     {
         if (x === undefined) { x = 0; }
         if (y === undefined) { y = 0; }
 
         this.cutX = x;
         this.cutY = y;
+
+        return this.updateUVs();
+    },
+
+    /**
+     * Sets the width, and height of the area in the source image to cut.
+     *
+     * @method Phaser.Textures.Frame#setCutSize
+     * @since 3.85.0
+     *
+     * @param {number} width - The width of the area in the source image to cut.
+     * @param {number} height - The height of the area in the source image to cut.
+     *
+     * @return {this} This Frame object.
+     */
+    setCutSize: function (width, height)
+    {
         this.cutWidth = width;
         this.cutHeight = height;
+
+        return this.updateUVs();
+    },
+
+    /**
+     * Sets the width, height, x and y of this Frame.
+     *
+     * This is called automatically by the constructor
+     * and should rarely be changed on-the-fly.
+     *
+     * @method Phaser.Textures.Frame#setSize
+     * @since 3.7.0
+     *
+     * @param {number} width - The width of the frame before being trimmed.
+     * @param {number} height - The height of the frame before being trimmed.
+     * @param {number} [x=0] - The x coordinate of the top-left of this Frame.
+     * @param {number} [y=0] - The y coordinate of the top-left of this Frame.
+     *
+     * @return {this} This Frame object.
+     */
+    setSize: function (width, height, x, y)
+    {
+        if (x === undefined) { x = 0; }
+        if (y === undefined) { y = 0; }
+
+        this.setCutPosition(x, y);
+        this.setCutSize(width, height);
 
         this.width = width;
         this.height = height;
@@ -414,7 +451,7 @@ var Frame = new Class({
      * @param {number} destWidth - The destination width of the trimmed frame for display.
      * @param {number} destHeight - The destination height of the trimmed frame for display.
      *
-     * @return {Phaser.Textures.Frame} This Frame object.
+     * @return {this} This Frame object.
      */
     setTrim: function (actualWidth, actualHeight, destX, destY, destWidth, destHeight)
     {
@@ -452,15 +489,49 @@ var Frame = new Class({
     },
 
     /**
+     * Sets the scale9 center rectangle values.
+     *
+     * Scale9 is a feature of Texture Packer, allowing you to define a nine-slice scaling grid.
+     *
+     * This is set automatically by the JSONArray and JSONHash parsers.
+     *
+     * @method Phaser.Textures.Frame#setScale9
+     * @since 3.70.0
+     *
+     * @param {number} x - The left coordinate of the center scale9 rectangle.
+     * @param {number} y - The top coordinate of the center scale9 rectangle.
+     * @param {number} width - The width of the center scale9 rectangle.
+     * @param {number} height - The height coordinate of the center scale9 rectangle.
+     *
+     * @return {this} This Frame object.
+     */
+    setScale9: function (x, y, width, height)
+    {
+        var data = this.data;
+
+        data.scale9 = true;
+        data.is3Slice = (y === 0 && height === this.height);
+
+        data.scale9Borders.x = x;
+        data.scale9Borders.y = y;
+        data.scale9Borders.w = width;
+        data.scale9Borders.h = height;
+
+        return this;
+    },
+
+    /**
      * Takes a crop data object and, based on the rectangular region given, calculates the
      * required UV coordinates in order to crop this Frame for WebGL and Canvas rendering.
+     *
+     * The crop size as well as coordinates can not exceed the the size of the frame.
      * 
      * This is called directly by the Game Object Texture Components `setCrop` method.
      * Please use that method to crop a Game Object.
      *
      * @method Phaser.Textures.Frame#setCropUVs
      * @since 3.11.0
-     * 
+     *
      * @param {object} crop - The crop data object. This is the `GameObject._crop` property.
      * @param {number} x - The x coordinate to start the crop from. Cannot be negative or exceed the Frame width.
      * @param {number} y - The y coordinate to start the crop from. Cannot be negative or exceed the Frame height.
@@ -504,7 +575,7 @@ var Frame = new Class({
 
             width = Clamp(width, 0, cw - x);
             height = Clamp(height, 0, ch - y);
-    
+
             var cropRight = x + width;
             var cropBottom = y + height;
 
@@ -519,7 +590,7 @@ var Frame = new Class({
 
                 ow = iw;
                 oh = ih;
-    
+
                 if (flipX)
                 {
                     ox = cx + (cw - (ix - ss.x) - iw);
@@ -528,7 +599,7 @@ var Frame = new Class({
                 {
                     ox = cx + (ix - ss.x);
                 }
-        
+
                 if (flipY)
                 {
                     oy = cy + (ch - (iy - ss.y) - ih);
@@ -558,7 +629,7 @@ var Frame = new Class({
             {
                 ox = cx + (cw - x - width);
             }
-    
+
             if (flipY)
             {
                 oy = cy + (ch - y - height);
@@ -598,7 +669,7 @@ var Frame = new Class({
      *
      * @method Phaser.Textures.Frame#updateCropUVs
      * @since 3.11.0
-     * 
+     *
      * @param {object} crop - The crop data object. This is the `GameObject._crop` property.
      * @param {boolean} flipX - Does the parent Game Object have flipX set?
      * @param {boolean} flipY - Does the parent Game Object have flipY set?
@@ -611,12 +682,50 @@ var Frame = new Class({
     },
 
     /**
+     * Directly sets the canvas and WebGL UV data for this frame.
+     *
+     * Use this if you need to override the values that are generated automatically
+     * when the Frame is created.
+     *
+     * @method Phaser.Textures.Frame#setUVs
+     * @since 3.50.0
+     *
+     * @param {number} width - Width of this frame for the Canvas data.
+     * @param {number} height - Height of this frame for the Canvas data.
+     * @param {number} u0 - UV u0 value.
+     * @param {number} v0 - UV v0 value.
+     * @param {number} u1 - UV u1 value.
+     * @param {number} v1 - UV v1 value.
+     *
+     * @return {this} This Frame object.
+     */
+    setUVs: function (width, height, u0, v0, u1, v1)
+    {
+        //  Canvas data
+
+        var cd = this.data.drawImage;
+
+        cd.width = width;
+        cd.height = height;
+
+        //  WebGL data
+
+        this.u0 = u0;
+        this.v0 = v0;
+
+        this.u1 = u1;
+        this.v1 = v1;
+
+        return this;
+    },
+
+    /**
      * Updates the internal WebGL UV cache and the drawImage cache.
      *
      * @method Phaser.Textures.Frame#updateUVs
      * @since 3.0.0
      *
-     * @return {Phaser.Textures.Frame} This Frame object.
+     * @return {this} This Frame object.
      */
     updateUVs: function ()
     {
@@ -652,7 +761,7 @@ var Frame = new Class({
      * @method Phaser.Textures.Frame#updateUVsInverted
      * @since 3.0.0
      *
-     * @return {Phaser.Textures.Frame} This Frame object.
+     * @return {this} This Frame object.
      */
     updateUVsInverted: function ()
     {
@@ -707,7 +816,7 @@ var Frame = new Class({
     },
 
     /**
-     * Destroys this Frames references.
+     * Destroys this Frame by nulling its reference to the parent Texture and and data objects.
      *
      * @method Phaser.Textures.Frame#destroy
      * @since 3.0.0
@@ -715,8 +824,25 @@ var Frame = new Class({
     destroy: function ()
     {
         this.texture = null;
-
         this.source = null;
+        this.customData = null;
+        this.data = null;
+    },
+
+    /**
+     * A reference to the Texture Source WebGL Texture that this Frame is using.
+     * 
+     * @name Phaser.Textures.Frame#glTexture
+     * @type {Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper}
+     * @readonly
+     * @since 3.11.0
+     */
+    glTexture: {
+
+        get: function ()
+        {
+            return this.source.glTexture;
+        }
     },
 
     /**
@@ -785,6 +911,40 @@ var Frame = new Class({
         get: function ()
         {
             return this.data.trim;
+        }
+
+    },
+
+    /**
+     * Does the Frame have scale9 border data?
+     *
+     * @name Phaser.Textures.Frame#scale9
+     * @type {boolean}
+     * @readonly
+     * @since 3.70.0
+     */
+    scale9: {
+
+        get: function ()
+        {
+            return this.data.scale9;
+        }
+
+    },
+
+    /**
+     * If the Frame has scale9 border data, is it 3-slice or 9-slice data?
+     *
+     * @name Phaser.Textures.Frame#is3Slice
+     * @type {boolean}
+     * @readonly
+     * @since 3.70.0
+     */
+    is3Slice: {
+
+        get: function ()
+        {
+            return this.data.is3Slice;
         }
 
     },

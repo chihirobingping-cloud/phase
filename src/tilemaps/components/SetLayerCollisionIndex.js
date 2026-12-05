@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -9,11 +9,10 @@
  * updates LayerData.collideIndexes to either contain or not contain the given `tileIndex`.
  *
  * @function Phaser.Tilemaps.Components.SetLayerCollisionIndex
- * @private
  * @since 3.0.0
  *
- * @param {integer} tileIndex - The tile index to set the collision boolean for.
- * @param {boolean} [collides=true] - Should the tile index collide or not?
+ * @param {number} tileIndex - The tile index to set the collision boolean for.
+ * @param {boolean} collides - Should the tile index collide or not?
  * @param {Phaser.Tilemaps.LayerData} layer - The Tilemap Layer to act upon.
  */
 var SetLayerCollisionIndex = function (tileIndex, collides, layer)

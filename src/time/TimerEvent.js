@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -18,7 +18,7 @@ var GetFastValue = require('../utils/object/GetFastValue');
  * @constructor
  * @since 3.0.0
  *
- * @param {Phaser.Time.Types.TimerEventConfig} config - The configuration for the Timer Event, including its delay and callback.
+ * @param {Phaser.Types.Time.TimerEventConfig} config - The configuration for the Timer Event, including its delay and callback.
  */
 var TimerEvent = new Class({
 
@@ -159,7 +159,7 @@ var TimerEvent = new Class({
      * @method Phaser.Time.TimerEvent#reset
      * @since 3.0.0
      *
-     * @param {Phaser.Time.Types.TimerEventConfig} config - The new state for the Timer Event.
+     * @param {Phaser.Types.Time.TimerEventConfig} config - The new state for the Timer Event.
      *
      * @return {Phaser.Time.TimerEvent} This TimerEvent object.
      */
@@ -174,7 +174,7 @@ var TimerEvent = new Class({
 
         this.callback = GetFastValue(config, 'callback', undefined);
 
-        this.callbackScope = GetFastValue(config, 'callbackScope', this.callback);
+        this.callbackScope = GetFastValue(config, 'callbackScope', this);
 
         this.args = GetFastValue(config, 'args', []);
 
@@ -187,6 +187,11 @@ var TimerEvent = new Class({
         this.elapsed = this.startAt;
         this.hasDispatched = false;
         this.repeatCount = (this.repeat === -1 || this.loop) ? 999999999999 : this.repeat;
+
+        if (this.delay === 0 && (this.repeat > 0 || this.loop))
+        {
+            throw new Error('TimerEvent infinite loop created via zero delay');
+        }
 
         return this;
     },
@@ -269,12 +274,64 @@ var TimerEvent = new Class({
     },
 
     /**
+     * Returns the time interval until the next iteration of the Timer Event.
+     *
+     * @method Phaser.Time.TimerEvent#getRemaining
+     * @since 3.50.0
+     *
+     * @return {number} The time interval in milliseconds.
+     */
+    getRemaining: function ()
+    {
+        return this.delay - this.elapsed;
+    },
+
+    /**
+     * Returns the time interval until the next iteration of the Timer Event in seconds.
+     *
+     * @method Phaser.Time.TimerEvent#getRemainingSeconds
+     * @since 3.50.0
+     *
+     * @return {number} The time interval in seconds.
+     */
+    getRemainingSeconds: function ()
+    {
+        return this.getRemaining() * 0.001;
+    },
+
+    /**
+     * Returns the time interval until the last iteration of the Timer Event.
+     *
+     * @method Phaser.Time.TimerEvent#getOverallRemaining
+     * @since 3.50.0
+     *
+     * @return {number} The time interval in milliseconds.
+     */
+    getOverallRemaining: function ()
+    {
+        return this.delay * (1 + this.repeatCount) - this.elapsed;
+    },
+
+    /**
+     * Returns the time interval until the last iteration of the Timer Event in seconds.
+     *
+     * @method Phaser.Time.TimerEvent#getOverallRemainingSeconds
+     * @since 3.50.0
+     *
+     * @return {number} The time interval in seconds.
+     */
+    getOverallRemainingSeconds: function ()
+    {
+        return this.getOverallRemaining() * 0.001;
+    },
+
+    /**
      * Forces the Timer Event to immediately expire, thus scheduling its removal in the next frame.
      *
      * @method Phaser.Time.TimerEvent#remove
      * @since 3.0.0
      *
-     * @param {boolean} [dispatchCallback] - If `true` (by default `false`), the function of the Timer Event will be called before its removal from its Clock.
+     * @param {boolean} [dispatchCallback=false] - If `true`, the function of the Timer Event will be called before its removal.
      */
     remove: function (dispatchCallback)
     {

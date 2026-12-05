@@ -1,18 +1,20 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var CanvasPool = require('../display/canvas/CanvasPool');
 var Class = require('../utils/Class');
 var IsSizePowerOfTwo = require('../math/pow2/IsSizePowerOfTwo');
 var ScaleModes = require('../renderer/ScaleModes');
+var WebGLTextureWrapper = require('../renderer/webgl/wrappers/WebGLTextureWrapper');
 
 /**
  * @classdesc
  * A Texture Source is the encapsulation of the actual source data for a Texture.
- * This is typically an Image Element, loaded from the file system or network, or a Canvas Element.
+ *
+ * This is typically an Image Element, loaded from the file system or network, a Canvas Element or a Video Element.
  *
  * A Texture can contain multiple Texture Sources, which only happens when a multi-atlas is loaded.
  *
@@ -22,20 +24,23 @@ var ScaleModes = require('../renderer/ScaleModes');
  * @since 3.0.0
  *
  * @param {Phaser.Textures.Texture} texture - The Texture this TextureSource belongs to.
- * @param {(HTMLImageElement|HTMLCanvasElement)} source - The source image data.
- * @param {integer} [width] - Optional width of the source image. If not given it's derived from the source itself.
- * @param {integer} [height] - Optional height of the source image. If not given it's derived from the source itself.
+ * @param {(HTMLImageElement|HTMLCanvasElement|HTMLVideoElement|Phaser.GameObjects.RenderTexture|Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper|Phaser.Types.Textures.CompressedTextureData|Phaser.Textures.DynamicTexture)} source - The source image data.
+ * @param {number} [width] - Optional width of the source image. If not given it's derived from the source itself.
+ * @param {number} [height] - Optional height of the source image. If not given it's derived from the source itself.
+ * @param {boolean} [flipY=false] - Sets the `UNPACK_FLIP_Y_WEBGL` flag the WebGL Texture uses during upload.
  */
 var TextureSource = new Class({
 
     initialize:
 
-    function TextureSource (texture, source, width, height)
+    function TextureSource (texture, source, width, height, flipY)
     {
+        if (flipY === undefined) { flipY = false; }
+
         var game = texture.manager.game;
 
         /**
-         * The Texture this TextureSource belongs to.
+         * A reference to the Canvas or WebGL Renderer.
          *
          * @name Phaser.Textures.TextureSource#renderer
          * @type {(Phaser.Renderer.Canvas.CanvasRenderer|Phaser.Renderer.WebGL.WebGLRenderer)}
@@ -44,7 +49,7 @@ var TextureSource = new Class({
         this.renderer = game.renderer;
 
         /**
-         * The Texture this TextureSource belongs to.
+         * The Texture this TextureSource instance belongs to.
          *
          * @name Phaser.Textures.TextureSource#texture
          * @type {Phaser.Textures.Texture}
@@ -54,33 +59,39 @@ var TextureSource = new Class({
 
         /**
          * The source of the image data.
-         * This is either an Image Element, a Canvas Element or a RenderTexture.
+         *
+         * This is either an Image Element, a Canvas Element, a Video Element, a RenderTexture or a WebGLTextureWrapper.
+         *
+         * In Phaser 3.60 and above it can also be a Compressed Texture data object.
          *
          * @name Phaser.Textures.TextureSource#source
-         * @type {(HTMLImageElement|HTMLCanvasElement|Phaser.GameObjects.RenderTexture)}
+         * @type {(HTMLImageElement|HTMLCanvasElement|HTMLVideoElement|Phaser.GameObjects.RenderTexture|Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper|Phaser.Types.Textures.CompressedTextureData|Phaser.Textures.DynamicTexture)}
          * @since 3.12.0
          */
         this.source = source;
 
         /**
          * The image data.
-         * This is either an Image element or a Canvas element.
+         *
+         * This is either an Image element, Canvas element, Video Element, or Uint8Array.
          *
          * @name Phaser.Textures.TextureSource#image
-         * @type {(HTMLImageElement|HTMLCanvasElement)}
+         * @type {(HTMLImageElement|HTMLCanvasElement|HTMLVideoElement|Uint8Array)}
          * @since 3.0.0
          */
-        this.image = source;
+        this.image = (source.compressed) ? null : source;
 
         /**
-         * Currently un-used.
+         * Holds the compressed textured algorithm, or `null` if it's not a compressed texture.
+         *
+         * Prior to Phaser 3.60 this value always held `null`.
          *
          * @name Phaser.Textures.TextureSource#compressionAlgorithm
-         * @type {integer}
+         * @type {number}
          * @default null
          * @since 3.0.0
          */
-        this.compressionAlgorithm = null;
+        this.compressionAlgorithm = (source.compressed) ? source.format : null;
 
         /**
          * The resolution of the source image.
@@ -97,20 +108,20 @@ var TextureSource = new Class({
          * the `naturalWidth` and then `width` properties of the source image.
          *
          * @name Phaser.Textures.TextureSource#width
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
-        this.width = width || source.naturalWidth || source.width || 0;
+        this.width = width || source.naturalWidth || source.videoWidth || source.width || 0;
 
         /**
          * The height of the source image. If not specified in the constructor it will check
          * the `naturalHeight` and then `height` properties of the source image.
          *
          * @name Phaser.Textures.TextureSource#height
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
-        this.height = height || source.naturalHeight || source.height || 0;
+        this.height = height || source.naturalHeight || source.videoHeight || source.height || 0;
 
         /**
          * The Scale Mode the image will use when rendering.
@@ -132,13 +143,31 @@ var TextureSource = new Class({
         this.isCanvas = (source instanceof HTMLCanvasElement);
 
         /**
+         * Is the source image a Video Element?
+         *
+         * @name Phaser.Textures.TextureSource#isVideo
+         * @type {boolean}
+         * @since 3.20.0
+         */
+        this.isVideo = (window.hasOwnProperty('HTMLVideoElement') && source instanceof HTMLVideoElement);
+
+        /**
          * Is the source image a Render Texture?
          *
          * @name Phaser.Textures.TextureSource#isRenderTexture
          * @type {boolean}
          * @since 3.12.0
          */
-        this.isRenderTexture = (source.type === 'RenderTexture');
+        this.isRenderTexture = (source.type === 'RenderTexture' || source.type === 'DynamicTexture');
+
+        /**
+         * Is the source image a WebGLTextureWrapper?
+         *
+         * @name Phaser.Textures.TextureSource#isGLTexture
+         * @type {boolean}
+         * @since 3.19.0
+         */
+        this.isGLTexture = source instanceof WebGLTextureWrapper;
 
         /**
          * Are the source image dimensions a power of two?
@@ -150,14 +179,25 @@ var TextureSource = new Class({
         this.isPowerOf2 = IsSizePowerOfTwo(this.width, this.height);
 
         /**
-         * The WebGL Texture of the source image.
+         * The wrapped WebGL Texture of the source image.
+         * If this TextureSource is driven from a WebGLTexture already,
+         * then this wrapper contains a reference to that WebGLTexture.
          *
          * @name Phaser.Textures.TextureSource#glTexture
-         * @type {?WebGLTexture}
+         * @type {?Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper}
          * @default null
          * @since 3.0.0
          */
         this.glTexture = null;
+
+        /**
+         * Sets the `UNPACK_FLIP_Y_WEBGL` flag the WebGL Texture uses during upload.
+         *
+         * @name Phaser.Textures.TextureSource#flipY
+         * @type {boolean}
+         * @since 3.20.0
+         */
+        this.flipY = flipY;
 
         this.init(game);
     },
@@ -172,28 +212,57 @@ var TextureSource = new Class({
      */
     init: function (game)
     {
-        if (this.renderer)
+        var renderer = this.renderer;
+
+        if (renderer)
         {
-            if (this.renderer.gl)
+            var source = this.source;
+
+            if (renderer.gl)
             {
+                var image = this.image;
+                var flipY = this.flipY;
+                var width = this.width;
+                var height = this.height;
+                var scaleMode = this.scaleMode;
+
                 if (this.isCanvas)
                 {
-                    this.glTexture = this.renderer.canvasToTexture(this.image);
+                    this.glTexture = renderer.createCanvasTexture(image, false, flipY);
+                }
+                else if (this.isVideo)
+                {
+                    this.glTexture = renderer.createVideoTexture(image, false, flipY);
                 }
                 else if (this.isRenderTexture)
                 {
-                    this.image = this.source.canvas;
-                 
-                    this.glTexture = this.renderer.createTextureFromSource(null, this.width, this.height, this.scaleMode);
+                    this.glTexture = renderer.createTextureFromSource(null, width, height, scaleMode);
+                }
+                else if (this.isGLTexture)
+                {
+                    this.glTexture = source;
+                }
+                else if (this.compressionAlgorithm)
+                {
+                    this.glTexture = renderer.createTextureFromSource(source, undefined, undefined, scaleMode);
+                }
+                else if (source instanceof Uint8Array)
+                {
+                    this.glTexture = renderer.createUint8ArrayTexture(source, width, height, scaleMode);
                 }
                 else
                 {
-                    this.glTexture = this.renderer.createTextureFromSource(this.image, this.width, this.height, this.scaleMode);
+                    this.glTexture = renderer.createTextureFromSource(image, width, height, scaleMode);
+                }
+
+                if (typeof WEBGL_DEBUG)
+                {
+                    this.glTexture.spectorMetadata = { textureKey: this.texture.key };
                 }
             }
             else if (this.isRenderTexture)
             {
-                this.image = this.source.canvas;
+                this.image = source.canvas;
             }
         }
 
@@ -217,10 +286,32 @@ var TextureSource = new Class({
      */
     setFilter: function (filterMode)
     {
-        if (this.renderer.gl)
+        if (this.renderer && this.renderer.gl)
         {
             this.renderer.setTextureFilter(this.glTexture, filterMode);
         }
+
+        this.scaleMode = filterMode;
+    },
+
+    /**
+     * Sets the `UNPACK_FLIP_Y_WEBGL` flag for the WebGL Texture during texture upload.
+     *
+     * @method Phaser.Textures.TextureSource#setFlipY
+     * @since 3.20.0
+     *
+     * @param {boolean} [value=true] - Should the WebGL Texture be flipped on the Y axis on texture upload or not?
+     */
+    setFlipY: function (value)
+    {
+        if (value === undefined) { value = true; }
+
+        if (value === this.flipY) { return this; }
+
+        this.flipY = value;
+        this.update();
+
+        return this;
     },
 
     /**
@@ -232,22 +323,18 @@ var TextureSource = new Class({
      */
     update: function ()
     {
-        if (this.renderer.gl && this.isCanvas)
+        var renderer = this.renderer;
+        var image = this.image;
+        var flipY = this.flipY;
+        var gl = renderer.gl;
+
+        if (gl && this.isCanvas)
         {
-            this.glTexture = this.renderer.canvasToTexture(this.image, this.glTexture);
-
-            //  Update all the Frames using this TextureSource
-
-            /*
-            var index = this.texture.getTextureSourceIndex(this);
-            
-            var frames = this.texture.getFramesFromTextureSource(index, true);
-
-            for (var i = 0; i < frames.length; i++)
-            {
-                frames[i].glTexture = this.glTexture;
-            }
-            */
+            renderer.updateCanvasTexture(image, this.glTexture, flipY);
+        }
+        else if (gl && this.isVideo)
+        {
+            renderer.updateVideoTexture(image, this.glTexture, flipY);
         }
     },
 

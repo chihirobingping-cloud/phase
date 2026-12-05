@@ -1,24 +1,30 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
+ * @author       Richard Davey <rich@phaser.io>
  * @author       Felipe Alfonso <@bitnenfer>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-var CanvasSnapshot = require('../snapshot/CanvasSnapshot');
 var CameraEvents = require('../../cameras/2d/events');
+var CanvasSnapshot = require('../snapshot/CanvasSnapshot');
 var Class = require('../../utils/Class');
 var CONST = require('../../const');
+var EventEmitter = require('eventemitter3');
+var Events = require('../events');
 var GetBlendModes = require('./utils/GetBlendModes');
-var ScaleModes = require('../ScaleModes');
-var Smoothing = require('../../display/canvas/Smoothing');
+var ScaleEvents = require('../../scale/events');
+var TextureEvents = require('../../textures/events');
 var TransformMatrix = require('../../gameobjects/components/TransformMatrix');
 
 /**
  * @classdesc
- * The Canvas Renderer is responsible for managing 2D canvas rendering contexts, including the one used by the Game's canvas. It tracks the internal state of a given context and can renderer textured Game Objects to it, taking into account alpha, blending, and scaling.
+ * The Canvas Renderer is responsible for managing 2D canvas rendering contexts,
+ * including the one used by the Games canvas. It tracks the internal state of a
+ * given context and can renderer textured Game Objects to it, taking into
+ * account alpha, blending, and scaling.
  *
  * @class CanvasRenderer
+ * @extends Phaser.Events.EventEmitter
  * @memberof Phaser.Renderer.Canvas
  * @constructor
  * @since 3.0.0
@@ -27,10 +33,30 @@ var TransformMatrix = require('../../gameobjects/components/TransformMatrix');
  */
 var CanvasRenderer = new Class({
 
+    Extends: EventEmitter,
+
     initialize:
 
     function CanvasRenderer (game)
     {
+        EventEmitter.call(this);
+
+        var gameConfig = game.config;
+
+        /**
+         * The local configuration settings of the CanvasRenderer.
+         *
+         * @name Phaser.Renderer.Canvas.CanvasRenderer#config
+         * @type {object}
+         * @since 3.0.0
+         */
+        this.config = {
+            clearBeforeRender: gameConfig.clearBeforeRender,
+            backgroundColor: gameConfig.backgroundColor,
+            antialias: gameConfig.antialias,
+            roundPixels: gameConfig.roundPixels
+        };
+
         /**
          * The Phaser Game instance that owns this renderer.
          *
@@ -44,7 +70,7 @@ var CanvasRenderer = new Class({
          * A constant which allows the renderer to be easily identified as a Canvas Renderer.
          *
          * @name Phaser.Renderer.Canvas.CanvasRenderer#type
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.type = CONST.CANVAS;
@@ -63,7 +89,7 @@ var CanvasRenderer = new Class({
          * The width of the canvas being rendered to.
          *
          * @name Phaser.Renderer.Canvas.CanvasRenderer#width
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.width = 0;
@@ -72,34 +98,10 @@ var CanvasRenderer = new Class({
          * The height of the canvas being rendered to.
          *
          * @name Phaser.Renderer.Canvas.CanvasRenderer#height
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.height = 0;
-
-        /**
-         * The local configuration settings of the CanvasRenderer.
-         *
-         * @name Phaser.Renderer.Canvas.CanvasRenderer#config
-         * @type {object}
-         * @since 3.0.0
-         */
-        this.config = {
-            clearBeforeRender: game.config.clearBeforeRender,
-            backgroundColor: game.config.backgroundColor,
-            resolution: game.config.resolution,
-            antialias: game.config.antialias,
-            roundPixels: game.config.roundPixels
-        };
-
-        /**
-         * The scale mode which should be used by the CanvasRenderer.
-         *
-         * @name Phaser.Renderer.Canvas.CanvasRenderer#scaleMode
-         * @type {integer}
-         * @since 3.0.0
-         */
-        this.scaleMode = (game.config.antialias) ? ScaleModes.LINEAR : ScaleModes.NEAREST;
 
         /**
          * The canvas element which the Game uses.
@@ -110,6 +112,12 @@ var CanvasRenderer = new Class({
          */
         this.gameCanvas = game.canvas;
 
+        var contextOptions = {
+            alpha: game.config.transparent,
+            desynchronized: game.config.desynchronized,
+            willReadFrequently: false
+        };
+
         /**
          * The canvas context used to render all Cameras in all Scenes during the game loop.
          *
@@ -117,7 +125,7 @@ var CanvasRenderer = new Class({
          * @type {CanvasRenderingContext2D}
          * @since 3.0.0
          */
-        this.gameContext = (this.game.config.context) ? this.game.config.context : this.gameCanvas.getContext('2d');
+        this.gameContext = (gameConfig.context) ? gameConfig.context : this.gameCanvas.getContext('2d', contextOptions);
 
         /**
          * The canvas context currently used by the CanvasRenderer for all rendering operations.
@@ -127,6 +135,15 @@ var CanvasRenderer = new Class({
          * @since 3.0.0
          */
         this.currentContext = this.gameContext;
+
+        /**
+         * Should the Canvas use Image Smoothing or not when drawing Sprites?
+         *
+         * @name Phaser.Renderer.Canvas.CanvasRenderer#antialias
+         * @type {boolean}
+         * @since 3.20.0
+         */
+        this.antialias = game.config.antialias;
 
         /**
          * The blend modes supported by the Canvas Renderer.
@@ -139,26 +156,13 @@ var CanvasRenderer = new Class({
          */
         this.blendModes = GetBlendModes();
 
-        // image-rendering: optimizeSpeed;
-        // image-rendering: pixelated;
-
-        /**
-         * The scale mode currently in use by the Canvas Renderer.
-         *
-         * @name Phaser.Renderer.Canvas.CanvasRenderer#currentScaleMode
-         * @type {number}
-         * @default 0
-         * @since 3.0.0
-         */
-        this.currentScaleMode = 0;
-
         /**
          * Details about the currently scheduled snapshot.
-         * 
+         *
          * If a non-null `callback` is set in this object, a snapshot of the canvas will be taken after the current frame is fully rendered.
          *
          * @name Phaser.Renderer.Canvas.CanvasRenderer#snapshotState
-         * @type {Phaser.Renderer.Snapshot.Types.SnapshotState}
+         * @type {Phaser.Types.Renderer.Snapshot.SnapshotState}
          * @since 3.16.0
          */
         this.snapshotState = {
@@ -178,7 +182,7 @@ var CanvasRenderer = new Class({
          * @name Phaser.Renderer.Canvas.CanvasRenderer#_tempMatrix1
          * @private
          * @type {Phaser.GameObjects.Components.TransformMatrix}
-         * @since 3.12.0
+         * @since 3.11.0
          */
         this._tempMatrix1 = new TransformMatrix();
 
@@ -188,7 +192,7 @@ var CanvasRenderer = new Class({
          * @name Phaser.Renderer.Canvas.CanvasRenderer#_tempMatrix2
          * @private
          * @type {Phaser.GameObjects.Components.TransformMatrix}
-         * @since 3.12.0
+         * @since 3.11.0
          */
         this._tempMatrix2 = new TransformMatrix();
 
@@ -198,19 +202,18 @@ var CanvasRenderer = new Class({
          * @name Phaser.Renderer.Canvas.CanvasRenderer#_tempMatrix3
          * @private
          * @type {Phaser.GameObjects.Components.TransformMatrix}
-         * @since 3.12.0
+         * @since 3.11.0
          */
         this._tempMatrix3 = new TransformMatrix();
 
         /**
-         * A temporary Transform Matrix, re-used internally during batching.
+         * Has this renderer fully booted yet?
          *
-         * @name Phaser.Renderer.Canvas.CanvasRenderer#_tempMatrix4
-         * @private
-         * @type {Phaser.GameObjects.Components.TransformMatrix}
-         * @since 3.12.0
+         * @name Phaser.Renderer.Canvas.CanvasRenderer#isBooted
+         * @type {boolean}
+         * @since 3.50.0
          */
-        this._tempMatrix4 = new TransformMatrix();
+        this.isBooted = false;
 
         this.init();
     },
@@ -223,9 +226,28 @@ var CanvasRenderer = new Class({
      */
     init: function ()
     {
-        this.game.scale.on('resize', this.onResize, this);
+        this.game.textures.once(TextureEvents.READY, this.boot, this);
+    },
 
-        var baseSize = this.game.scale.baseSize;
+    /**
+     * Internal boot handler.
+     *
+     * @method Phaser.Renderer.Canvas.CanvasRenderer#boot
+     * @private
+     * @since 3.50.0
+     */
+    boot: function ()
+    {
+        var game = this.game;
+
+        var baseSize = game.scale.baseSize;
+
+        this.width = baseSize.width;
+        this.height = baseSize.height;
+
+        this.isBooted = true;
+
+        game.scale.on(ScaleEvents.RESIZE, this.onResize, this);
 
         this.resize(baseSize.width, baseSize.height);
     },
@@ -238,8 +260,6 @@ var CanvasRenderer = new Class({
      *
      * @param {Phaser.Structs.Size} gameSize - The default Game Size object. This is the un-modified game dimensions.
      * @param {Phaser.Structs.Size} baseSize - The base Size object. The game dimensions multiplied by the resolution. The canvas width / height values match this.
-     * @param {Phaser.Structs.Size} displaySize - The display Size object. The size of the canvas style width / height attributes.
-     * @param {number} [resolution] - The Scale Manager resolution setting.
      */
     onResize: function (gameSize, baseSize)
     {
@@ -254,6 +274,7 @@ var CanvasRenderer = new Class({
      * Resize the main game canvas.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#resize
+     * @fires Phaser.Renderer.Events#RESIZE
      * @since 3.0.0
      *
      * @param {number} [width] - The new width of the renderer.
@@ -264,35 +285,7 @@ var CanvasRenderer = new Class({
         this.width = width;
         this.height = height;
 
-        //  Resizing a canvas will reset imageSmoothingEnabled (and probably other properties)
-        if (this.scaleMode === ScaleModes.NEAREST)
-        {
-            Smoothing.disable(this.gameContext);
-        }
-    },
-
-    /**
-     * A NOOP method for handling lost context. Intentionally empty.
-     *
-     * @method Phaser.Renderer.Canvas.CanvasRenderer#onContextLost
-     * @since 3.0.0
-     *
-     * @param {function} callback - Ignored parameter.
-     */
-    onContextLost: function ()
-    {
-    },
-
-    /**
-     * A NOOP method for handling restored context. Intentionally empty.
-     *
-     * @method Phaser.Renderer.Canvas.CanvasRenderer#onContextRestored
-     * @since 3.0.0
-     *
-     * @param {function} callback - Ignored parameter.
-     */
-    onContextRestored: function ()
-    {
+        this.emit(Events.RESIZE, width, height);
     },
 
     /**
@@ -361,6 +354,7 @@ var CanvasRenderer = new Class({
      * Called at the start of the render loop.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#preRender
+     * @fires Phaser.Renderer.Events#PRE_RENDER
      * @since 3.0.0
      */
     preRender: function ()
@@ -378,39 +372,49 @@ var CanvasRenderer = new Class({
         if (config.clearBeforeRender)
         {
             ctx.clearRect(0, 0, width, height);
-        }
 
-        if (!config.transparent)
-        {
-            ctx.fillStyle = config.backgroundColor.rgba;
-            ctx.fillRect(0, 0, width, height);
+            if (!config.transparent)
+            {
+                ctx.fillStyle = config.backgroundColor.rgba;
+                ctx.fillRect(0, 0, width, height);
+            }
         }
 
         ctx.save();
 
         this.drawCount = 0;
+
+        this.emit(Events.PRE_RENDER);
     },
 
     /**
-     * Renders the Scene to the given Camera.
+     * The core render step for a Scene Camera.
+     *
+     * Iterates through the given array of Game Objects and renders them with the given Camera.
+     *
+     * This is called by the `CameraManager.render` method. The Camera Manager instance belongs to a Scene, and is invoked
+     * by the Scene Systems.render method.
+     *
+     * This method is not called if `Camera.visible` is `false`, or `Camera.alpha` is zero.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#render
+     * @fires Phaser.Renderer.Events#RENDER
      * @since 3.0.0
      *
      * @param {Phaser.Scene} scene - The Scene to render.
-     * @param {Phaser.GameObjects.DisplayList} children - The Game Objects within the Scene to be rendered.
-     * @param {number} interpolationPercentage - The interpolation percentage to apply. Currently unused.
+     * @param {Phaser.GameObjects.GameObject[]} children - An array of filtered Game Objects that can be rendered by the given Camera.
      * @param {Phaser.Cameras.Scene2D.Camera} camera - The Scene Camera to render with.
      */
-    render: function (scene, children, interpolationPercentage, camera)
+    render: function (scene, children, camera)
     {
-        var list = children.list;
-        var childCount = list.length;
+        var childCount = children.length;
 
-        var cx = camera._cx;
-        var cy = camera._cy;
-        var cw = camera._cw;
-        var ch = camera._ch;
+        this.emit(Events.RENDER, scene, camera);
+
+        var cx = camera.x;
+        var cy = camera.y;
+        var cw = camera.width;
+        var ch = camera.height;
 
         var ctx = (camera.renderToTexture) ? camera.context : scene.sys.context;
 
@@ -423,6 +427,8 @@ var CanvasRenderer = new Class({
             ctx.rect(cx, cy, cw, ch);
             ctx.clip();
         }
+
+        camera.emit(CameraEvents.PRE_RENDER, camera);
 
         this.currentContext = ctx;
 
@@ -443,7 +449,7 @@ var CanvasRenderer = new Class({
 
         ctx.globalCompositeOperation = 'source-over';
 
-        this.drawCount += list.length;
+        this.drawCount += childCount;
 
         if (camera.renderToTexture)
         {
@@ -454,19 +460,14 @@ var CanvasRenderer = new Class({
 
         for (var i = 0; i < childCount; i++)
         {
-            var child = list[i];
-
-            if (!child.willRender(camera))
-            {
-                continue;
-            }
+            var child = children[i];
 
             if (child.mask)
             {
                 child.mask.preRenderCanvas(this, child, camera);
             }
 
-            child.renderCanvas(this, child, interpolationPercentage, camera);
+            child.renderCanvas(this, child, camera);
 
             if (child.mask)
             {
@@ -495,8 +496,13 @@ var CanvasRenderer = new Class({
         {
             camera.emit(CameraEvents.POST_RENDER, camera);
 
-            scene.sys.context.drawImage(camera.canvas, cx, cy);
+            if (camera.renderToGame)
+            {
+                scene.sys.context.drawImage(camera.canvas, cx, cy);
+            }
         }
+
+        camera.emit(CameraEvents.POST_RENDER, camera);
     },
 
     /**
@@ -505,6 +511,7 @@ var CanvasRenderer = new Class({
      * The post-render step happens after all Cameras in all Scenes have been rendered.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#postRender
+     * @fires Phaser.Renderer.Events#POST_RENDER
      * @since 3.0.0
      */
     postRender: function ()
@@ -512,6 +519,8 @@ var CanvasRenderer = new Class({
         var ctx = this.gameContext;
 
         ctx.restore();
+
+        this.emit(Events.POST_RENDER);
 
         var state = this.snapshotState;
 
@@ -524,20 +533,60 @@ var CanvasRenderer = new Class({
     },
 
     /**
+     * Takes a snapshot of the given area of the given canvas.
+     *
+     * Unlike the other snapshot methods, this one is processed immediately and doesn't wait for the next render.
+     *
+     * Snapshots work by creating an Image object from the canvas data, this is a blocking process, which gets
+     * more expensive the larger the canvas size gets, so please be careful how you employ this in your game.
+     *
+     * @method Phaser.Renderer.Canvas.CanvasRenderer#snapshotCanvas
+     * @since 3.19.0
+     *
+     * @param {HTMLCanvasElement} canvas - The canvas to grab from.
+     * @param {Phaser.Types.Renderer.Snapshot.SnapshotCallback} callback - The Function to invoke after the snapshot image is created.
+     * @param {boolean} [getPixel=false] - Grab a single pixel as a Color object, or an area as an Image object?
+     * @param {number} [x=0] - The x coordinate to grab from.
+     * @param {number} [y=0] - The y coordinate to grab from.
+     * @param {number} [width=canvas.width] - The width of the area to grab.
+     * @param {number} [height=canvas.height] - The height of the area to grab.
+     * @param {string} [type='image/png'] - The format of the image to create, usually `image/png` or `image/jpeg`.
+     * @param {number} [encoderOptions=0.92] - The image quality, between 0 and 1. Used for image formats with lossy compression, such as `image/jpeg`.
+     *
+     * @return {this} This Canvas Renderer.
+     */
+    snapshotCanvas: function (canvas, callback, getPixel, x, y, width, height, type, encoderOptions)
+    {
+        if (getPixel === undefined) { getPixel = false; }
+
+        this.snapshotArea(x, y, width, height, callback, type, encoderOptions);
+
+        var state = this.snapshotState;
+
+        state.getPixel = getPixel;
+
+        CanvasSnapshot(canvas, state);
+
+        state.callback = null;
+
+        return this;
+    },
+
+    /**
      * Schedules a snapshot of the entire game viewport to be taken after the current frame is rendered.
-     * 
+     *
      * To capture a specific area see the `snapshotArea` method. To capture a specific pixel, see `snapshotPixel`.
-     * 
+     *
      * Only one snapshot can be active _per frame_. If you have already called `snapshotPixel`, for example, then
      * calling this method will override it.
-     * 
+     *
      * Snapshots work by creating an Image object from the canvas data, this is a blocking process, which gets
      * more expensive the larger the canvas size gets, so please be careful how you employ this in your game.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#snapshot
      * @since 3.0.0
      *
-     * @param {SnapshotCallback} callback - The Function to invoke after the snapshot image is created.
+     * @param {Phaser.Types.Renderer.Snapshot.SnapshotCallback} callback - The Function to invoke after the snapshot image is created.
      * @param {string} [type='image/png'] - The format of the image to create, usually `image/png` or `image/jpeg`.
      * @param {number} [encoderOptions=0.92] - The image quality, between 0 and 1. Used for image formats with lossy compression, such as `image/jpeg`.
      *
@@ -550,23 +599,23 @@ var CanvasRenderer = new Class({
 
     /**
      * Schedules a snapshot of the given area of the game viewport to be taken after the current frame is rendered.
-     * 
+     *
      * To capture the whole game viewport see the `snapshot` method. To capture a specific pixel, see `snapshotPixel`.
-     * 
+     *
      * Only one snapshot can be active _per frame_. If you have already called `snapshotPixel`, for example, then
      * calling this method will override it.
-     * 
+     *
      * Snapshots work by creating an Image object from the canvas data, this is a blocking process, which gets
      * more expensive the larger the canvas size gets, so please be careful how you employ this in your game.
      *
      * @method Phaser.Renderer.Canvas.CanvasRenderer#snapshotArea
      * @since 3.16.0
      *
-     * @param {integer} x - The x coordinate to grab from.
-     * @param {integer} y - The y coordinate to grab from.
-     * @param {integer} width - The width of the area to grab.
-     * @param {integer} height - The height of the area to grab.
-     * @param {SnapshotCallback} callback - The Function to invoke after the snapshot image is created.
+     * @param {number} x - The x coordinate to grab from.
+     * @param {number} y - The y coordinate to grab from.
+     * @param {number} width - The width of the area to grab.
+     * @param {number} height - The height of the area to grab.
+     * @param {Phaser.Types.Renderer.Snapshot.SnapshotCallback} callback - The Function to invoke after the snapshot image is created.
      * @param {string} [type='image/png'] - The format of the image to create, usually `image/png` or `image/jpeg`.
      * @param {number} [encoderOptions=0.92] - The image quality, between 0 and 1. Used for image formats with lossy compression, such as `image/jpeg`.
      *
@@ -590,12 +639,12 @@ var CanvasRenderer = new Class({
 
     /**
      * Schedules a snapshot of the given pixel from the game viewport to be taken after the current frame is rendered.
-     * 
+     *
      * To capture the whole game viewport see the `snapshot` method. To capture a specific area, see `snapshotArea`.
-     * 
+     *
      * Only one snapshot can be active _per frame_. If you have already called `snapshotArea`, for example, then
      * calling this method will override it.
-     * 
+     *
      * Unlike the other two snapshot methods, this one will return a `Color` object containing the color data for
      * the requested pixel. It doesn't need to create an internal Canvas or Image object, so is a lot faster to execute,
      * using less memory.
@@ -603,9 +652,9 @@ var CanvasRenderer = new Class({
      * @method Phaser.Renderer.Canvas.CanvasRenderer#snapshotPixel
      * @since 3.16.0
      *
-     * @param {integer} x - The x coordinate of the pixel to get.
-     * @param {integer} y - The y coordinate of the pixel to get.
-     * @param {SnapshotCallback} callback - The Function to invoke after the snapshot pixel data is extracted.
+     * @param {number} x - The x coordinate of the pixel to get.
+     * @param {number} y - The y coordinate of the pixel to get.
+     * @param {Phaser.Types.Renderer.Snapshot.SnapshotCallback} callback - The Function to invoke after the snapshot pixel data is extracted.
      *
      * @return {this} This WebGL Renderer.
      */
@@ -638,12 +687,11 @@ var CanvasRenderer = new Class({
             //  Nothing to see, so abort early
             return;
         }
-    
+
         var ctx = this.currentContext;
 
         var camMatrix = this._tempMatrix1;
         var spriteMatrix = this._tempMatrix2;
-        var calcMatrix = this._tempMatrix3;
 
         var cd = frame.canvasData;
 
@@ -651,14 +699,16 @@ var CanvasRenderer = new Class({
         var frameY = cd.y;
         var frameWidth = frame.cutWidth;
         var frameHeight = frame.cutHeight;
+        var customPivot = frame.customPivot;
+
         var res = frame.source.resolution;
 
-        var x = -sprite.displayOriginX + frame.x;
-        var y = -sprite.displayOriginY + frame.y;
+        var displayOriginX = sprite.displayOriginX;
+        var displayOriginY = sprite.displayOriginY;
 
-        var fx = (sprite.flipX) ? -1 : 1;
-        var fy = (sprite.flipY) ? -1 : 1;
-    
+        var x = -displayOriginX + frame.x;
+        var y = -displayOriginY + frame.y;
+
         if (sprite.isCropped)
         {
             var crop = sprite._crop;
@@ -670,14 +720,14 @@ var CanvasRenderer = new Class({
 
             frameWidth = crop.cw;
             frameHeight = crop.ch;
-    
+
             frameX = crop.cx;
             frameY = crop.cy;
 
-            x = -sprite.displayOriginX + crop.x;
-            y = -sprite.displayOriginY + crop.y;
+            x = -displayOriginX + crop.x;
+            y = -displayOriginY + crop.y;
 
-            if (fx === -1)
+            if (sprite.flipX)
             {
                 if (x >= 0)
                 {
@@ -688,8 +738,8 @@ var CanvasRenderer = new Class({
                     x = (Math.abs(x) - frameWidth);
                 }
             }
-        
-            if (fy === -1)
+
+            if (sprite.flipY)
             {
                 if (y >= 0)
                 {
@@ -702,7 +752,34 @@ var CanvasRenderer = new Class({
             }
         }
 
-        spriteMatrix.applyITRS(sprite.x, sprite.y, sprite.rotation, sprite.scaleX, sprite.scaleY);
+        var flipX = 1;
+        var flipY = 1;
+
+        if (sprite.flipX)
+        {
+            if (!customPivot)
+            {
+                x += (-frame.realWidth + (displayOriginX * 2));
+            }
+
+            flipX = -1;
+        }
+
+        //  Auto-invert the flipY if this is coming from a GLTexture
+        if (sprite.flipY)
+        {
+            if (!customPivot)
+            {
+                y += (-frame.realHeight + (displayOriginY * 2));
+            }
+
+            flipY = -1;
+        }
+
+        var gx = sprite.x;
+        var gy = sprite.y;
+
+        spriteMatrix.applyITRS(gx, gy, sprite.rotation, sprite.scaleX * flipX, sprite.scaleY * flipY);
 
         camMatrix.copyFrom(camera.matrix);
 
@@ -712,32 +789,67 @@ var CanvasRenderer = new Class({
             camMatrix.multiplyWithOffset(parentTransformMatrix, -camera.scrollX * sprite.scrollFactorX, -camera.scrollY * sprite.scrollFactorY);
 
             //  Undo the camera scroll
-            spriteMatrix.e = sprite.x;
-            spriteMatrix.f = sprite.y;
-
-            //  Multiply by the Sprite matrix, store result in calcMatrix
-            camMatrix.multiply(spriteMatrix, calcMatrix);
+            spriteMatrix.e = gx;
+            spriteMatrix.f = gy;
         }
         else
         {
             spriteMatrix.e -= camera.scrollX * sprite.scrollFactorX;
             spriteMatrix.f -= camera.scrollY * sprite.scrollFactorY;
-    
-            //  Multiply by the Sprite matrix, store result in calcMatrix
-            camMatrix.multiply(spriteMatrix, calcMatrix);
+        }
+
+        //  Multiply by the Sprite matrix
+        camMatrix.multiply(spriteMatrix);
+
+        if (camera.roundPixels)
+        {
+            camMatrix.e = Math.round(camMatrix.e);
+            camMatrix.f = Math.round(camMatrix.f);
         }
 
         ctx.save();
-       
-        calcMatrix.setToContext(ctx);
 
-        ctx.scale(fx, fy);
+        camMatrix.setToContext(ctx);
 
         ctx.globalCompositeOperation = this.blendModes[sprite.blendMode];
 
         ctx.globalAlpha = alpha;
 
-        ctx.drawImage(frame.source.image, frameX, frameY, frameWidth, frameHeight, x, y, frameWidth / res, frameHeight / res);
+        ctx.imageSmoothingEnabled = !frame.source.scaleMode;
+
+        if (sprite.mask)
+        {
+            sprite.mask.preRenderCanvas(this, sprite, camera);
+        }
+
+        if (frameWidth > 0 && frameHeight > 0)
+        {
+            if (camera.roundPixels)
+            {
+                ctx.drawImage(
+                    frame.source.image,
+                    frameX, frameY,
+                    frameWidth, frameHeight,
+                    Math.round(x), Math.round(y),
+                    Math.round(frameWidth / res), Math.round(frameHeight / res)
+                );
+            }
+            else
+            {
+                ctx.drawImage(
+                    frame.source.image,
+                    frameX, frameY,
+                    frameWidth, frameHeight,
+                    x, y,
+                    frameWidth / res, frameHeight / res
+                );
+            }
+        }
+
+        if (sprite.mask)
+        {
+            sprite.mask.postRenderCanvas(this, sprite, camera);
+        }
 
         ctx.restore();
     },
@@ -750,10 +862,11 @@ var CanvasRenderer = new Class({
      */
     destroy: function ()
     {
-        this.gameCanvas = null;
-        this.gameContext = null;
+        this.removeAllListeners();
 
         this.game = null;
+        this.gameCanvas = null;
+        this.gameContext = null;
     }
 
 });

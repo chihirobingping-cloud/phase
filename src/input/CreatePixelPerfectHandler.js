@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -13,7 +13,7 @@
  * @since 3.10.0
  *
  * @param {Phaser.Textures.TextureManager} textureManager - A reference to the Texture Manager.
- * @param {integer} alphaTolerance - The alpha level that the pixel should be above to be included as a successful interaction.
+ * @param {number} alphaTolerance - The alpha level that the pixel should be above to be included as a successful interaction.
  *
  * @return {function} The new Pixel Perfect Handler function.
  */

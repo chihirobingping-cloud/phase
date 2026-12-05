@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -31,7 +31,7 @@ var GetValue = require('../../utils/object/GetValue');
  * @constructor
  * @since 3.0.0
  *
- * @param {Phaser.Cameras.Controls.Types.FixedKeyControlConfig} config - The Fixed Key Control configuration object.
+ * @param {Phaser.Types.Cameras.Controls.FixedKeyControlConfig} config - The Fixed Key Control configuration object.
  */
 var FixedKeyControl = new Class({
 
@@ -120,6 +120,26 @@ var FixedKeyControl = new Class({
         this.zoomSpeed = GetValue(config, 'zoomSpeed', 0.01);
 
         /**
+         * The smallest zoom value the camera will reach when zoomed out.
+         *
+         * @name Phaser.Cameras.Controls.FixedKeyControl#minZoom
+         * @type {number}
+         * @default 0.001
+         * @since 3.53.0
+         */
+        this.minZoom = GetValue(config, 'minZoom', 0.001);
+
+        /**
+         * The largest zoom value the camera will reach when zoomed in.
+         *
+         * @name Phaser.Cameras.Controls.FixedKeyControl#maxZoom
+         * @type {number}
+         * @default 1000
+         * @since 3.53.0
+         */
+        this.maxZoom = GetValue(config, 'maxZoom', 1000);
+
+        /**
          * The horizontal speed the camera will move.
          *
          * @name Phaser.Cameras.Controls.FixedKeyControl#speedX
@@ -179,7 +199,7 @@ var FixedKeyControl = new Class({
      * @method Phaser.Cameras.Controls.FixedKeyControl#start
      * @since 3.0.0
      *
-     * @return {Phaser.Cameras.Controls.FixedKeyControl} This Key Control instance.
+     * @return {this} This Key Control instance.
      */
     start: function ()
     {
@@ -194,7 +214,7 @@ var FixedKeyControl = new Class({
      * @method Phaser.Cameras.Controls.FixedKeyControl#stop
      * @since 3.0.0
      *
-     * @return {Phaser.Cameras.Controls.FixedKeyControl} This Key Control instance.
+     * @return {this} This Key Control instance.
      */
     stop: function ()
     {
@@ -211,7 +231,7 @@ var FixedKeyControl = new Class({
      *
      * @param {Phaser.Cameras.Scene2D.Camera} camera - The camera to bind this Key Control to.
      *
-     * @return {Phaser.Cameras.Controls.FixedKeyControl} This Key Control instance.
+     * @return {this} This Key Control instance.
      */
     setCamera: function (camera)
     {
@@ -265,14 +285,19 @@ var FixedKeyControl = new Class({
         {
             cam.zoom -= this.zoomSpeed;
 
-            if (cam.zoom < 0.1)
+            if (cam.zoom < this.minZoom)
             {
-                cam.zoom = 0.1;
+                cam.zoom = this.minZoom;
             }
         }
         else if (this.zoomOut && this.zoomOut.isDown)
         {
             cam.zoom += this.zoomSpeed;
+
+            if (cam.zoom > this.maxZoom)
+            {
+                cam.zoom = this.maxZoom;
+            }
         }
     },
 

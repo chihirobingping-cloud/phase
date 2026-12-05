@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var ArrayUtils = require('../utils/array');
@@ -58,11 +58,11 @@ var List = new Class({
 
         /**
          * The index of the current element.
-         * 
+         *
          * This is used internally when iterating through the list with the {@link #first}, {@link #last}, {@link #get}, and {@link #previous} properties.
          *
          * @name Phaser.Structs.List#position
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -102,8 +102,6 @@ var List = new Class({
      * @method Phaser.Structs.List#add
      * @since 3.0.0
      *
-     * @genericUse {T} - [child,$return]
-     *
      * @param {*|Array.<*>} child - The item, or array of items, to add to the list.
      * @param {boolean} [skipCallback=false] - Skip calling the List.addCallback if this child is added successfully.
      *
@@ -127,10 +125,10 @@ var List = new Class({
      * @method Phaser.Structs.List#addAt
      * @since 3.0.0
      *
-     * @genericUse {T} - [child,$return]
+     * @genericUse {(T|T[])} - [child,$return]
      *
      * @param {*} child - The item, or array of items, to add to the list.
-     * @param {integer} [index=0] - The index in the list at which the element(s) will be inserted.
+     * @param {number} [index=0] - The index in the list at which the element(s) will be inserted.
      * @param {boolean} [skipCallback=false] - Skip calling the List.addCallback if this child is added successfully.
      *
      * @return {*} The List's underlying array.
@@ -155,7 +153,7 @@ var List = new Class({
      *
      * @genericUse {T} - [$return]
      *
-     * @param {integer} index - The index of the item.
+     * @param {number} index - The index of the item.
      *
      * @return {*} The retrieved item, or `undefined` if it's outside the List's bounds.
      */
@@ -174,7 +172,7 @@ var List = new Class({
      *
      * @param {*} child - The item to locate.
      *
-     * @return {integer} The index of the item within the List, or -1 if it's not in the List.
+     * @return {number} The index of the item within the List, or -1 if it's not in the List.
      */
     getIndex: function (child)
     {
@@ -211,7 +209,7 @@ var List = new Class({
             };
         }
 
-        StableSort.inplace(this.list, handler);
+        StableSort(this.list, handler);
 
         return this;
     },
@@ -243,8 +241,8 @@ var List = new Class({
      *
      * @genericUse {T | null} - [$return]
      *
-     * @param {integer} [startIndex=0] - Offset from the front of the group (lowest child).
-     * @param {integer} [length=(to top)] - Restriction on the number of values you want to randomly select from.
+     * @param {number} [startIndex=0] - Offset from the front of the group (lowest child).
+     * @param {number} [length=(to top)] - Restriction on the number of values you want to randomly select from.
      *
      * @return {?*} A random child of this Group.
      */
@@ -281,7 +279,7 @@ var List = new Class({
      * For example: `getAll('parent')` would return only children that have a property called `parent`.
      *
      * You can also specify a value to compare the property to:
-     * 
+     *
      * `getAll('visible', true)` would return only children that have their visible property set to `true`.
      *
      * Optionally you can specify a start and end index. For example if this List had 100 children,
@@ -291,13 +289,12 @@ var List = new Class({
      * @method Phaser.Structs.List#getAll
      * @since 3.0.0
      *
-     * @genericUse {T} - [value]
      * @genericUse {T[]} - [$return]
      *
      * @param {string} [property] - An optional property to test against the value argument.
-     * @param {*} [value] - If property is set then Child.property must strictly equal this value to be included in the results.
-     * @param {integer} [startIndex] - The first child index to start the search from.
-     * @param {integer} [endIndex] - The last child index to search up until.
+     * @param {any} [value] - If property is set then Child.property must strictly equal this value to be included in the results.
+     * @param {number} [startIndex] - The first child index to start the search from.
+     * @param {number} [endIndex] - The last child index to search up until.
      *
      * @return {Array.<*>} All items of the List which match the given criterion, if any.
      */
@@ -317,7 +314,7 @@ var List = new Class({
      * @param {string} property - The property to test on each item.
      * @param {*} value - The value to test the property against.
      *
-     * @return {integer} The total number of matching elements.
+     * @return {number} The total number of matching elements.
      */
     count: function (property, value)
     {
@@ -349,7 +346,7 @@ var List = new Class({
      * @genericUse {T} - [child,$return]
      *
      * @param {*} child - The item to move.
-     * @param {integer} index - Moves an item in the List to a new position.
+     * @param {number} index - Moves an item in the List to a new position.
      *
      * @return {*} The item that was moved.
      */
@@ -359,12 +356,46 @@ var List = new Class({
     },
 
     /**
+     * Moves an item above another one in the List.
+     * If the given item is already above the other, it isn't moved.
+     * Above means toward the end of the List.
+     *
+     * @method Phaser.Structs.List#moveAbove
+     * @since 3.55.0
+     *
+     * @genericUse {T} - [child1,child2]
+     *
+     * @param {*} child1 - The element to move above base element.
+     * @param {*} child2 - The base element.
+     */
+    moveAbove: function (child1, child2)
+    {
+        return ArrayUtils.MoveAbove(this.list, child1, child2);
+    },
+
+    /**
+     * Moves an item below another one in the List.
+     * If the given item is already below the other, it isn't moved.
+     * Below means toward the start of the List.
+     *
+     * @method Phaser.Structs.List#moveBelow
+     * @since 3.55.0
+     *
+     * @genericUse {T} - [child1,child2]
+     *
+     * @param {*} child1 - The element to move below base element.
+     * @param {*} child2 - The base element.
+     */
+    moveBelow: function (child1, child2)
+    {
+        return ArrayUtils.MoveBelow(this.list, child1, child2);
+    },
+
+    /**
      * Removes one or many items from the List.
      *
      * @method Phaser.Structs.List#remove
      * @since 3.0.0
-     *
-     * @genericUse {T} - [child,$return]
      *
      * @param {*} child - The item, or array of items, to remove.
      * @param {boolean} [skipCallback=false] - Skip calling the List.removeCallback.
@@ -391,7 +422,7 @@ var List = new Class({
      *
      * @genericUse {T} - [$return]
      *
-     * @param {integer} index - The position to remove the item from.
+     * @param {number} index - The position to remove the item from.
      * @param {boolean} [skipCallback=false] - Skip calling the List.removeCallback.
      *
      * @return {*} The item that was removed.
@@ -416,8 +447,8 @@ var List = new Class({
      *
      * @genericUse {T[]} - [$return]
      *
-     * @param {integer} [startIndex=0] - The index to start removing from.
-     * @param {integer} [endIndex] - The position to stop removing at. The item at this position won't be removed.
+     * @param {number} [startIndex=0] - The index to start removing from.
+     * @param {number} [endIndex] - The position to stop removing at. The item at this position won't be removed.
      * @param {boolean} [skipCallback=false] - Skip calling the List.removeCallback.
      *
      * @return {Array.<*>} An array of the items which were removed.
@@ -440,11 +471,9 @@ var List = new Class({
      * @method Phaser.Structs.List#removeAll
      * @since 3.0.0
      *
-     * @genericUse {Phaser.Structs.List.<T>} - [$return]
-     * 
      * @param {boolean} [skipCallback=false] - Skip calling the List.removeCallback.
      *
-     * @return {Phaser.Structs.List} This List object.
+     * @return {this} This List object.
      */
     removeAll: function (skipCallback)
     {
@@ -609,8 +638,8 @@ var List = new Class({
      *
      * @param {string} property - The name of the property to set.
      * @param {*} value - The value to set the property to.
-     * @param {integer} [startIndex] - The first child index to start the search from.
-     * @param {integer} [endIndex] - The last child index to search up until.
+     * @param {number} [startIndex] - The first child index to start the search from.
+     * @param {number} [endIndex] - The last child index to search up until.
      */
     setAll: function (property, value, startIndex, endIndex)
     {
@@ -680,7 +709,7 @@ var List = new Class({
      * The number of items inside the List.
      *
      * @name Phaser.Structs.List#length
-     * @type {integer}
+     * @type {number}
      * @readonly
      * @since 3.0.0
      */
@@ -749,7 +778,7 @@ var List = new Class({
 
     /**
      * The next item in the List, or `null` if the entire List has been traversed.
-     * 
+     *
      * This property can be read successively after reading {@link #first} or manually setting the {@link #position} to iterate the List.
      *
      * @name Phaser.Structs.List#next
@@ -778,7 +807,7 @@ var List = new Class({
 
     /**
      * The previous item in the List, or `null` if the entire List has been traversed.
-     * 
+     *
      * This property can be read successively after reading {@link #last} or manually setting the {@link #position} to iterate the List backwards.
      *
      * @name Phaser.Structs.List#previous

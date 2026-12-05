@@ -1,21 +1,24 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Rectangle = require('./Rectangle');
-
-//  points is an array of Point-like objects,
-//  either 2 dimensional arrays, or objects with public x/y properties:
-//  var points = [
-//      [100, 200],
-//      [200, 400],
-//      { x: 30, y: 60 }
-//  ]
+var MATH_CONST = require('../../math/const');
 
 /**
  * Constructs new Rectangle or repositions and resizes an existing Rectangle so that all of the given points are on or within its bounds.
+ *
+ * The `points` parameter is an array of Point-like objects:
+ *
+ * ```js
+ * const points = [
+ *     [100, 200],
+ *     [200, 400],
+ *     { x: 30, y: 60 }
+ * ]
+ * ```
  *
  * @function Phaser.Geom.Rectangle.FromPoints
  * @since 3.0.0
@@ -39,8 +42,8 @@ var FromPoints = function (points, out)
     var minX = Number.MAX_VALUE;
     var minY = Number.MAX_VALUE;
 
-    var maxX = Number.MIN_SAFE_INTEGER;
-    var maxY = Number.MIN_SAFE_INTEGER;
+    var maxX = MATH_CONST.MIN_SAFE_INTEGER;
+    var maxY = MATH_CONST.MIN_SAFE_INTEGER;
 
     var p;
     var px;

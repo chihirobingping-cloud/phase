@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -9,14 +9,16 @@ var Systems = require('./Systems');
 
 /**
  * @classdesc
- * A base Phaser.Scene class which you could extend for your own use.
+ * A base Phaser.Scene class which can be extended for your own use.
+ *
+ * You can also define the optional methods {@link Phaser.Types.Scenes.SceneInitCallback init()}, {@link Phaser.Types.Scenes.ScenePreloadCallback preload()}, and {@link Phaser.Types.Scenes.SceneCreateCallback create()}.
  *
  * @class Scene
  * @memberof Phaser
  * @constructor
  * @since 3.0.0
  *
- * @param {(string|Phaser.Scenes.Types.SettingsConfig)} config - Scene specific configuration settings.
+ * @param {(string|Phaser.Types.Scenes.SettingsConfig)} [config] - The scene key or scene specific configuration settings.
  */
 var Scene = new Class({
 
@@ -35,6 +37,7 @@ var Scene = new Class({
 
         /**
          * A reference to the Phaser.Game instance.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#game
@@ -45,6 +48,7 @@ var Scene = new Class({
 
         /**
          * A reference to the global Animation Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#anims
@@ -55,6 +59,7 @@ var Scene = new Class({
 
         /**
          * A reference to the global Cache.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#cache
@@ -64,7 +69,8 @@ var Scene = new Class({
         this.cache;
 
         /**
-         * A reference to the game level Data Manager.
+         * A reference to the global Data Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#registry
@@ -75,16 +81,18 @@ var Scene = new Class({
 
         /**
          * A reference to the Sound Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#sound
-         * @type {Phaser.Sound.BaseSoundManager}
+         * @type {(Phaser.Sound.NoAudioSoundManager|Phaser.Sound.HTML5AudioSoundManager|Phaser.Sound.WebAudioSoundManager)}
          * @since 3.0.0
          */
         this.sound;
 
         /**
          * A reference to the Texture Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#textures
@@ -94,7 +102,8 @@ var Scene = new Class({
         this.textures;
 
         /**
-         * A scene level Event Emitter.
+         * A Scene specific Event Emitter.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#events
@@ -104,7 +113,8 @@ var Scene = new Class({
         this.events;
 
         /**
-         * A scene level Camera System.
+         * The Scene Camera Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#cameras
@@ -114,7 +124,8 @@ var Scene = new Class({
         this.cameras;
 
         /**
-         * A scene level Game Object Factory.
+         * The Scene Game Object Factory.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#add
@@ -124,7 +135,8 @@ var Scene = new Class({
         this.add;
 
         /**
-         * A scene level Game Object Creator.
+         * The Scene Game Object Creator.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#make
@@ -135,6 +147,7 @@ var Scene = new Class({
 
         /**
          * A reference to the Scene Manager Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#scene
@@ -144,7 +157,8 @@ var Scene = new Class({
         this.scene;
 
         /**
-         * A scene level Game Object Display List.
+         * The Game Object Display List belonging to this Scene.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#children
@@ -154,7 +168,8 @@ var Scene = new Class({
         this.children;
 
         /**
-         * A scene level Lights Manager Plugin.
+         * The Scene Lights Manager Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#lights
@@ -164,7 +179,10 @@ var Scene = new Class({
         this.lights;
 
         /**
-         * A scene level Data Manager Plugin.
+         * A Scene specific Data Manager Plugin.
+         *
+         * See the `registry` property for the global Data Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#data
@@ -174,7 +192,8 @@ var Scene = new Class({
         this.data;
 
         /**
-         * A scene level Input Manager Plugin.
+         * The Scene Input Manager Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#input
@@ -184,7 +203,8 @@ var Scene = new Class({
         this.input;
 
         /**
-         * A scene level Loader Plugin.
+         * The Scene Loader Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#load
@@ -194,7 +214,8 @@ var Scene = new Class({
         this.load;
 
         /**
-         * A scene level Time and Clock Plugin.
+         * The Scene Time and Clock Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#time
@@ -204,7 +225,8 @@ var Scene = new Class({
         this.time;
 
         /**
-         * A scene level Tween Manager Plugin.
+         * The Scene Tween Manager Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map and the plugin is installed.
          *
          * @name Phaser.Scene#tweens
@@ -214,7 +236,8 @@ var Scene = new Class({
         this.tweens;
 
         /**
-         * A scene level Arcade Physics Plugin.
+         * The Scene Arcade Physics Plugin.
+         *
          * This property will only be available if defined in the Scene Injection Map, the plugin is installed and configured.
          *
          * @name Phaser.Scene#physics
@@ -224,17 +247,8 @@ var Scene = new Class({
         this.physics;
 
         /**
-         * A scene level Impact Physics Plugin.
-         * This property will only be available if defined in the Scene Injection Map, the plugin is installed and configured.
+         * The Scene Matter Physics Plugin.
          *
-         * @name Phaser.Scene#impact
-         * @type {Phaser.Physics.Impact.ImpactPhysics}
-         * @since 3.0.0
-         */
-        this.impact;
-
-        /**
-         * A scene level Matter Physics Plugin.
          * This property will only be available if defined in the Scene Injection Map, the plugin is installed and configured.
          *
          * @name Phaser.Scene#matter
@@ -246,7 +260,8 @@ var Scene = new Class({
         if (typeof PLUGIN_FBINSTANT)
         {
             /**
-             * A scene level Facebook Instant Games Plugin.
+             * The Facebook Instant Games Plugin.
+             *
              * This property will only be available if defined in the Scene Injection Map, the plugin is installed and configured.
              *
              * @name Phaser.Scene#facebook
@@ -258,6 +273,7 @@ var Scene = new Class({
 
         /**
          * A reference to the global Scale Manager.
+         *
          * This property will only be available if defined in the Scene Injection Map.
          *
          * @name Phaser.Scene#scale
@@ -265,10 +281,32 @@ var Scene = new Class({
          * @since 3.16.2
          */
         this.scale;
+
+        /**
+         * A reference to the global Plugin Manager.
+         *
+         * The Plugin Manager is a global system that allows plugins to register themselves with it, and can then install
+         * those plugins into Scenes as required.
+         *
+         * @name Phaser.Scene#plugins
+         * @type {Phaser.Plugins.PluginManager}
+         * @since 3.0.0
+         */
+        this.plugins;
+
+        /**
+         * A reference to the renderer instance Phaser is using, either Canvas Renderer or WebGL Renderer.
+         *
+         * @name Phaser.Scene#renderer
+         * @type {(Phaser.Renderer.Canvas.CanvasRenderer|Phaser.Renderer.WebGL.WebGLRenderer)}
+         * @since 3.50.0
+         */
+        this.renderer;
     },
 
     /**
-     * Should be overridden by your own Scenes.
+     * This method should be overridden by your own Scenes.
+     *
      * This method is called once per game step while the scene is running.
      *
      * @method Phaser.Scene#update
@@ -280,36 +318,6 @@ var Scene = new Class({
     update: function ()
     {
     }
-
-    /**
-     * Can be defined on your own Scenes.
-     * This method is called by the Scene Manager when the scene starts, before `preload()` and `create()`.
-     *
-     * @method Phaser.Scene#init
-     * @since 3.0.0
-     *
-     * @param {object} data - Any data passed via `ScenePlugin.add()` or `ScenePlugin.start()`. Same as Scene.settings.data.
-     */
-
-    /**
-     * Can be defined on your own Scenes. Use it to load assets.
-     * This method is called by the Scene Manager, after `init()` and before `create()`, only if the Scene has a LoaderPlugin.
-     * After this method completes, if the LoaderPlugin's queue isn't empty, the LoaderPlugin will start automatically.
-     *
-     * @method Phaser.Scene#preload
-     * @since 3.0.0
-     */
-
-    /**
-     * Can be defined on your own Scenes. Use it to create your game objects.
-     * This method is called by the Scene Manager when the scene starts, after `init()` and `preload()`.
-     * If the LoaderPlugin started after `preload()`, then this method is called only after loading is complete.
-     *
-     * @method Phaser.Scene#create
-     * @since 3.0.0
-     *
-     * @param {object} data - Any data passed via `ScenePlugin.add()` or `ScenePlugin.start()`. Same as Scene.settings.data.
-     */
 
 });
 

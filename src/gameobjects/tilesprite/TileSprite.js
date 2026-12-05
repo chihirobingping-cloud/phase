@@ -1,17 +1,17 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var CanvasPool = require('../../display/canvas/CanvasPool');
 var Class = require('../../utils/Class');
 var Components = require('../components');
-var CONST = require('../../const');
 var GameObject = require('../GameObject');
 var GetPowerOfTwo = require('../../math/pow2/GetPowerOfTwo');
 var Smoothing = require('../../display/canvas/Smoothing');
 var TileSpriteRender = require('./TileSpriteRender');
+var UUID = require('../../utils/string/UUID');
 var Vector2 = require('../../math/Vector2');
 
 //  bitmask flag for GameObject.renderMask
@@ -26,10 +26,10 @@ var _FLAG = 8; // 1000
  *
  * You shouldn't ever create a TileSprite any larger than your actual canvas size. If you want to create a large repeating background
  * that scrolls across the whole map of your game, then you create a TileSprite that fits the canvas size and then use the `tilePosition`
- * property to scroll the texture as the player moves. If you create a TileSprite that is thousands of pixels in size then it will 
+ * property to scroll the texture as the player moves. If you create a TileSprite that is thousands of pixels in size then it will
  * consume huge amounts of memory and cause performance issues. Remember: use `tilePosition` to scroll your texture and `tileScale` to
  * adjust the scale of the texture - don't resize the sprite itself or make it larger than it needs.
- * 
+ *
  * An important note about Tile Sprites and NPOT textures: Internally, TileSprite textures use GL_REPEAT to provide
  * seamless repeating of the textures. This, combined with the way in which the textures are handled in WebGL, means
  * they need to be POT (power-of-two) sizes in order to wrap. If you provide a NPOT (non power-of-two) texture to a
@@ -56,6 +56,7 @@ var _FLAG = 8; // 1000
  * @extends Phaser.GameObjects.Components.Mask
  * @extends Phaser.GameObjects.Components.Origin
  * @extends Phaser.GameObjects.Components.Pipeline
+ * @extends Phaser.GameObjects.Components.PostPipeline
  * @extends Phaser.GameObjects.Components.ScrollFactor
  * @extends Phaser.GameObjects.Components.Tint
  * @extends Phaser.GameObjects.Components.Transform
@@ -64,10 +65,10 @@ var _FLAG = 8; // 1000
  * @param {Phaser.Scene} scene - The Scene to which this Game Object belongs. A Game Object can only belong to one Scene at a time.
  * @param {number} x - The horizontal position of this Game Object in the world.
  * @param {number} y - The vertical position of this Game Object in the world.
- * @param {integer} width - The width of the Game Object. If zero it will use the size of the texture frame.
- * @param {integer} height - The height of the Game Object. If zero it will use the size of the texture frame.
- * @param {string} textureKey - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
- * @param {(string|integer)} [frameKey] - An optional frame from the Texture this Game Object is rendering with.
+ * @param {number} width - The width of the Game Object. If zero it will use the size of the texture frame.
+ * @param {number} height - The height of the Game Object. If zero it will use the size of the texture frame.
+ * @param {string} textureKey - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager. Cannot be a DynamicTexture.
+ * @param {(string|number)} [frameKey] - An optional frame from the Texture this Game Object is rendering with.
  */
 var TileSprite = new Class({
 
@@ -84,6 +85,7 @@ var TileSprite = new Class({
         Components.Mask,
         Components.Origin,
         Components.Pipeline,
+        Components.PostPipeline,
         Components.ScrollFactor,
         Components.Tint,
         Components.Transform,
@@ -95,17 +97,31 @@ var TileSprite = new Class({
 
     function TileSprite (scene, x, y, width, height, textureKey, frameKey)
     {
-        var renderer = scene.sys.game.renderer;
+        var renderer = scene.sys.renderer;
 
         GameObject.call(this, scene, 'TileSprite');
 
         var displayTexture = scene.sys.textures.get(textureKey);
         var displayFrame = displayTexture.get(frameKey);
 
+        if (displayFrame.source.compressionAlgorithm)
+        {
+            console.warn('TileSprite cannot use compressed texture');
+            displayTexture = scene.sys.textures.get('__MISSING');
+            displayFrame = displayTexture.get();
+        }
+
+        if (displayTexture.type === 'DynamicTexture')
+        {
+            console.warn('TileSprite cannot use Dynamic Texture');
+            displayTexture = scene.sys.textures.get('__MISSING');
+            displayFrame = displayTexture.get();
+        }
+
         if (!width || !height)
         {
-            width = displayFrame.width;
-            height = displayFrame.height;
+            width = width ? width : displayFrame.width;
+            height = height ? height : displayFrame.height;
         }
         else
         {
@@ -172,7 +188,7 @@ var TileSprite = new Class({
          * @type {CanvasRenderingContext2D}
          * @since 3.12.0
          */
-        this.context = this.canvas.getContext('2d');
+        this.context = this.canvas.getContext('2d', { willReadFrequently: false });
 
         /**
          * The Texture the TileSprite is using as its fill pattern.
@@ -205,13 +221,23 @@ var TileSprite = new Class({
         this._crop = this.resetCropObject();
 
         /**
+         * The internal unique key to refer to the texture in the TextureManager.
+         *
+         * @name Phaser.GameObjects.TileSprite#_textureKey
+         * @type {string}
+         * @private
+         * @since 3.80.0
+         */
+        this._textureKey = UUID();
+
+        /**
          * The Texture this Game Object is using to render with.
          *
          * @name Phaser.GameObjects.TileSprite#texture
          * @type {Phaser.Textures.Texture|Phaser.Textures.CanvasTexture}
          * @since 3.0.0
          */
-        this.texture = scene.sys.textures.addCanvas(null, this.canvas, true);
+        this.texture = scene.sys.textures.addCanvas(this._textureKey, this.canvas);
 
         /**
          * The Texture Frame this Game Object is using to render with.
@@ -226,7 +252,7 @@ var TileSprite = new Class({
          * The next power of two value from the width of the Fill Pattern frame.
          *
          * @name Phaser.GameObjects.TileSprite#potWidth
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.potWidth = GetPowerOfTwo(displayFrame.width);
@@ -235,7 +261,7 @@ var TileSprite = new Class({
          * The next power of two value from the height of the Fill Pattern frame.
          *
          * @name Phaser.GameObjects.TileSprite#potHeight
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.potHeight = GetPowerOfTwo(displayFrame.height);
@@ -257,14 +283,14 @@ var TileSprite = new Class({
          * @type {CanvasRenderingContext2D}
          * @since 3.12.0
          */
-        this.fillContext = this.fillCanvas.getContext('2d');
+        this.fillContext = this.fillCanvas.getContext('2d', { willReadFrequently: false });
 
         /**
          * The texture that the Tile Sprite is rendered to, which is then rendered to a Scene.
-         * In WebGL this is a WebGLTexture. In Canvas it's a Canvas Fill Pattern.
+         * In WebGL this is a WebGLTextureWrapper. In Canvas it's a Canvas Fill Pattern.
          *
          * @name Phaser.GameObjects.TileSprite#fillPattern
-         * @type {?(WebGLTexture|CanvasPattern)}
+         * @type {?(Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper|CanvasPattern)}
          * @since 3.12.0
          */
         this.fillPattern = null;
@@ -274,18 +300,7 @@ var TileSprite = new Class({
         this.setFrame(frameKey);
         this.setOriginFromFrame();
         this.initPipeline();
-
-        if (scene.sys.game.config.renderType === CONST.WEBGL)
-        {
-            scene.sys.game.renderer.onContextRestored(function (renderer)
-            {
-                var gl = renderer.gl;
-
-                this.dirty = true;
-                this.fillPattern = null;
-                this.fillPattern = renderer.createTexture2D(0, gl.LINEAR, gl.LINEAR, gl.REPEAT, gl.REPEAT, gl.RGBA, this.fillCanvas, this.potWidth, this.potHeight);
-            }, this);
-        }
+        this.initPostPipeline(true);
     },
 
     /**
@@ -297,7 +312,7 @@ var TileSprite = new Class({
      * @since 3.0.0
      *
      * @param {string} key - The key of the texture to be used, as stored in the Texture Manager.
-     * @param {(string|integer)} [frame] - The name or index of the frame within the Texture.
+     * @param {(string|number)} [frame] - The name or index of the frame within the Texture.
      *
      * @return {this} This Game Object instance.
      */
@@ -318,15 +333,21 @@ var TileSprite = new Class({
      * @method Phaser.GameObjects.TileSprite#setFrame
      * @since 3.0.0
      *
-     * @param {(string|integer)} frame - The name or index of the frame within the Texture.
+     * @param {(string|number)} frame - The name or index of the frame within the Texture.
      *
      * @return {this} This Game Object instance.
      */
     setFrame: function (frame)
     {
-        this.displayFrame = this.displayTexture.get(frame);
+        var newFrame = this.displayTexture.get(frame);
 
-        if (!this.displayFrame.cutWidth || !this.displayFrame.cutHeight)
+        this.potWidth = GetPowerOfTwo(newFrame.width);
+        this.potHeight = GetPowerOfTwo(newFrame.height);
+
+        //  So updateCanvas is triggered
+        this.canvas.width = 0;
+
+        if (!newFrame.cutWidth || !newFrame.cutHeight)
         {
             this.renderFlags &= ~_FLAG;
         }
@@ -334,6 +355,8 @@ var TileSprite = new Class({
         {
             this.renderFlags |= _FLAG;
         }
+
+        this.displayFrame = newFrame;
 
         this.dirty = true;
 
@@ -408,13 +431,22 @@ var TileSprite = new Class({
 
         var frame = this.displayFrame;
 
+        if (frame.source.isRenderTexture || frame.source.isGLTexture)
+        {
+            console.warn('TileSprites can only use Image or Canvas based textures');
+
+            this.dirty = false;
+
+            return;
+        }
+
         var ctx = this.fillContext;
         var canvas = this.fillCanvas;
 
         var fw = this.potWidth;
         var fh = this.potHeight;
 
-        if (!this.renderer.gl)
+        if (!this.renderer || !this.renderer.gl)
         {
             fw = frame.cutWidth;
             fh = frame.cutHeight;
@@ -433,9 +465,14 @@ var TileSprite = new Class({
             fw, fh
         );
 
-        if (this.renderer.gl)
+        if (this.renderer && this.renderer.gl)
         {
             this.fillPattern = this.renderer.canvasToTexture(canvas, this.fillPattern);
+
+            if (typeof WEBGL_DEBUG)
+            {
+                this.fillPattern.spectorMetadata = { textureKey: 'TileSprite Game Object' };
+            }
         }
         else
         {
@@ -529,7 +566,12 @@ var TileSprite = new Class({
         this.displayTexture = null;
         this.displayFrame = null;
 
-        this.texture.destroy();
+        var texture = this.texture;
+
+        if (texture)
+        {
+            texture.destroy();
+        }
 
         this.renderer = null;
     },

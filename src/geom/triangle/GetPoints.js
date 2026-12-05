@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Length = require('../line/Length');
@@ -16,7 +16,7 @@ var Point = require('../point/Point');
  * @generic {Phaser.Geom.Point} O - [out,$return]
  *
  * @param {Phaser.Geom.Triangle} triangle - The Triangle to get the points from.
- * @param {integer} quantity - The number of evenly spaced points to return. Set to 0 to return an arbitrary number of points based on the `stepRate`.
+ * @param {number} quantity - The number of evenly spaced points to return. Set to 0 to return an arbitrary number of points based on the `stepRate`.
  * @param {number} stepRate - If `quantity` is 0, the distance between each returned point.
  * @param {(array|Phaser.Geom.Point[])} [out] - An array to which the points should be appended.
  *
@@ -37,7 +37,7 @@ var GetPoints = function (triangle, quantity, stepRate, out)
     var perimeter = length1 + length2 + length3;
 
     //  If quantity is a falsey value (false, null, 0, undefined, etc) then we calculate it based on the stepRate instead.
-    if (!quantity)
+    if (!quantity && stepRate > 0)
     {
         quantity = perimeter / stepRate;
     }

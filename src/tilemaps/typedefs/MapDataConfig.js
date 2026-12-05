@@ -1,5 +1,5 @@
 /**
- * @typedef {object} Phaser.Tilemaps.Types.MapDataConfig
+ * @typedef {object} Phaser.Types.Tilemaps.MapDataConfig
  * @since 3.0.0
  * 
  * @property {string} [name] - The key in the Phaser cache that corresponds to the loaded tilemap data.
@@ -9,8 +9,8 @@
  * @property {number} [tileHeight=0] - The height of the tiles.
  * @property {number} [widthInPixels] - The width in pixels of the entire tilemap.
  * @property {number} [heightInPixels] - The height in pixels of the entire tilemap.
- * @property {integer} [format] - The format of the Tilemap, as defined in Tiled.
- * @property {string} [orientation] - The orientation of the map data (i.e. orthogonal, isometric, hexagonal), default 'orthogonal'.
+ * @property {number} [format] - The format of the Tilemap, as defined in Tiled.
+ * @property {(string|Phaser.Tilemaps.Orientation)} [orientation] - The orientation of the map data (i.e. orthogonal, isometric, hexagonal), default 'orthogonal'.
  * @property {string} [renderOrder] - Determines the draw order of tilemap. Default is right-down.
  * @property {number} [version] - The version of Tiled the map uses.
  * @property {number} [properties] - Map specific properties (can be specified in Tiled).
@@ -20,5 +20,5 @@
  * @property {object} [collision] - An object of Tiled Object Layers.
  * @property {Phaser.Tilemaps.Tileset[]} [tilesets] - The tilesets the map uses.
  * @property {array} [imageCollections] - The collection of images the map uses(specified in Tiled).
- * @property {array} [tiles] - [description]
+ * @property {array} [tiles] - Array of Tile instances.
  */

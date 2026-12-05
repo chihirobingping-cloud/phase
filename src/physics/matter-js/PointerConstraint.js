@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Bounds = require('./lib/geometry/Bounds');
@@ -23,7 +23,7 @@ var Vertices = require('./lib/geometry/Vertices');
  * and when one is pressed down it checks to see if that hit any part of any active
  * body in the world. If it did, and the body has input enabled, it will begin to
  * drag it until either released, or you stop it via the `stopDrag` method.
- * 
+ *
  * You can adjust the stiffness, length and other properties of the constraint via
  * the `options` object on creation.
  *
@@ -49,7 +49,6 @@ var PointerConstraint = new Class({
             label: 'Pointer Constraint',
             pointA: { x: 0, y: 0 },
             pointB: { x: 0, y: 0 },
-            damping: 0,
             length: 0.01,
             stiffness: 0.1,
             angularStiffness: 1,
@@ -102,7 +101,7 @@ var PointerConstraint = new Class({
 
         /**
          * Is this Constraint active or not?
-         * 
+         *
          * An active constraint will be processed each update. An inactive one will be skipped.
          * Use this to toggle a Pointer Constraint on and off.
          *
@@ -126,7 +125,7 @@ var PointerConstraint = new Class({
          * The body that is currently being dragged, if any.
          *
          * @name Phaser.Physics.Matter.PointerConstraint#body
-         * @type {?MatterJS.Body}
+         * @type {?MatterJS.BodyType}
          * @since 3.16.2
          */
         this.body = null;
@@ -135,7 +134,7 @@ var PointerConstraint = new Class({
          * The part of the body that was clicked on to start the drag.
          *
          * @name Phaser.Physics.Matter.PointerConstraint#part
-         * @type {?MatterJS.Body}
+         * @type {?MatterJS.BodyType}
          * @since 3.16.2
          */
         this.part = null;
@@ -144,7 +143,7 @@ var PointerConstraint = new Class({
          * The native Matter Constraint that is used to attach to bodies.
          *
          * @name Phaser.Physics.Matter.PointerConstraint#constraint
-         * @type {object}
+         * @type {MatterJS.ConstraintType}
          * @since 3.0.0
          */
         this.constraint = Constraint.create(Merge(options, defaults));
@@ -152,17 +151,17 @@ var PointerConstraint = new Class({
         this.world.on(Events.BEFORE_UPDATE, this.update, this);
 
         scene.sys.input.on(InputEvents.POINTER_DOWN, this.onDown, this);
+        scene.sys.input.on(InputEvents.POINTER_UP, this.onUp, this);
     },
 
     /**
      * A Pointer has been pressed down onto the Scene.
-     * 
-     * If this Constraint doesn't have an active Pointer then a hit test is
-     * run against all active bodies in the world. If one is found it is bound
-     * to this constraint and the drag begins.
+     *
+     * If this Constraint doesn't have an active Pointer then a hit test is set to
+     * run against all active bodies in the world during the _next_ call to `update`.
+     * If a body is found, it is bound to this constraint and the drag begins.
      *
      * @method Phaser.Physics.Matter.PointerConstraint#onDown
-     * @fires Phaser.Physics.Matter.Events#DRAG_START
      * @since 3.0.0
      *
      * @param {Phaser.Input.Pointer} pointer - A reference to the Pointer that was pressed.
@@ -171,12 +170,24 @@ var PointerConstraint = new Class({
     {
         if (!this.pointer)
         {
-            if (this.getBody(pointer))
-            {
-                this.pointer = pointer;
+            this.pointer = pointer;
+            this.camera = pointer.camera;
+        }
+    },
 
-                this.camera = pointer.camera;
-            }
+    /**
+     * A Pointer has been released from the Scene. If it was the one this constraint was using, it's cleared.
+     *
+     * @method Phaser.Physics.Matter.PointerConstraint#onUp
+     * @since 3.22.0
+     *
+     * @param {Phaser.Input.Pointer} pointer - A reference to the Pointer that was pressed.
+     */
+    onUp: function (pointer)
+    {
+        if (pointer === this.pointer)
+        {
+            this.pointer = null;
         }
     },
 
@@ -186,8 +197,9 @@ var PointerConstraint = new Class({
      * body.
      *
      * @method Phaser.Physics.Matter.PointerConstraint#getBody
+     * @fires Phaser.Physics.Matter.Events#DRAG_START
      * @since 3.16.2
-     * 
+     *
      * @return {boolean} `true` if a body was found and set, otherwise `false`.
      */
     getBody: function (pointer)
@@ -195,7 +207,7 @@ var PointerConstraint = new Class({
         var pos = this.position;
         var constraint = this.constraint;
 
-        pointer.camera.getWorldPoint(pointer.x, pointer.y, pos);
+        this.camera.getWorldPoint(pointer.x, pointer.y, pos);
 
         var bodies = Composite.allBodies(this.world.localWorld);
 
@@ -209,7 +221,7 @@ var PointerConstraint = new Class({
             {
                 if (this.hitTestBody(body, pos))
                 {
-                    this.world.emit(Events.DRAG_START, this.body, this.part, this);
+                    this.world.emit(Events.DRAG_START, body, this.part, this);
 
                     return true;
                 }
@@ -227,7 +239,7 @@ var PointerConstraint = new Class({
      * @method Phaser.Physics.Matter.PointerConstraint#hitTestBody
      * @since 3.16.2
      *
-     * @param {MatterJS.Body} body - The Matter Body to check.
+     * @param {MatterJS.BodyType} body - The Matter Body to check.
      * @param {Phaser.Math.Vector2} position - A translated hit test position.
      *
      * @return {boolean} `true` if a part of the body was hit, otherwise `false`.
@@ -235,23 +247,20 @@ var PointerConstraint = new Class({
     hitTestBody: function (body, position)
     {
         var constraint = this.constraint;
+        var partsLength = body.parts.length;
 
-        var start = (body.parts.length > 1) ? 1 : 0;
+        var start = (partsLength > 1) ? 1 : 0;
 
-        for (var i = start; i < body.parts.length; i++)
+        for (var i = start; i < partsLength; i++)
         {
             var part = body.parts[i];
 
             if (Vertices.contains(part.vertices, position))
             {
+                constraint.pointA = position;
+                constraint.pointB = { x: position.x - body.position.x, y: position.y - body.position.y };
+
                 constraint.bodyB = body;
-
-                constraint.pointA.x = position.x;
-                constraint.pointA.y = position.y;
-
-                constraint.pointB.x = position.x - body.position.x;
-                constraint.pointB.y = position.y - body.position.y;
-
                 constraint.angleB = body.angle;
 
                 Sleeping.set(body, false);
@@ -275,38 +284,52 @@ var PointerConstraint = new Class({
      */
     update: function ()
     {
-        var body = this.body;
         var pointer = this.pointer;
+        var body = this.body;
 
-        if (!this.active || !pointer || !body)
+        if (!this.active || !pointer)
         {
+            if (body)
+            {
+                this.stopDrag();
+            }
+
             return;
         }
 
-        if (pointer.isDown)
+        if (!pointer.isDown && body)
         {
+            this.stopDrag();
+
+            return;
+        }
+        else if (pointer.isDown)
+        {
+            if (!this.camera || (!body && !this.getBody(pointer)))
+            {
+                return;
+            }
+
+            body = this.body;
+
             var pos = this.position;
             var constraint = this.constraint;
-    
+
             this.camera.getWorldPoint(pointer.x, pointer.y, pos);
-    
-            Sleeping.set(body, false);
-    
+
+            //  Drag update
             constraint.pointA.x = pos.x;
             constraint.pointA.y = pos.y;
-    
+
+            Sleeping.set(body, false);
+
             this.world.emit(Events.DRAG, body, this);
-        }
-        else
-        {
-            //  Pointer has been released since the last world step
-            this.stopDrag();
         }
     },
 
     /**
      * Stops the Pointer Constraint from dragging the body any further.
-     * 
+     *
      * This is called automatically if the Pointer is released while actively
      * dragging a body. Or, you can call it manually to release a body from a
      * constraint without having to first release the pointer.
@@ -320,15 +343,16 @@ var PointerConstraint = new Class({
         var body = this.body;
         var constraint = this.constraint;
 
+        constraint.bodyB = null;
+        constraint.pointB = null;
+
+        this.pointer = null;
+        this.body = null;
+        this.part = null;
+
         if (body)
         {
             this.world.emit(Events.DRAG_END, body, this);
-
-            this.pointer = null;
-            this.body = null;
-            this.part = null;
-
-            constraint.bodyB = null;
         }
     },
 
@@ -350,6 +374,7 @@ var PointerConstraint = new Class({
         this.world.off(Events.BEFORE_UPDATE, this.update);
 
         this.scene.sys.input.off(InputEvents.POINTER_DOWN, this.onDown, this);
+        this.scene.sys.input.off(InputEvents.POINTER_UP, this.onUp, this);
     }
 
 });

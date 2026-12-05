@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var DegToRad = require('../../math/DegToRad');
@@ -71,6 +71,15 @@ var PathFollower = {
     pathVector: null,
 
     /**
+     * The distance the follower has traveled from the previous point to the current one, at the last update.
+     *
+     * @name Phaser.GameObjects.PathFollower#pathDelta
+     * @type {Phaser.Math.Vector2}
+     * @since 3.23.0
+     */
+    pathDelta: null,
+
+    /**
      * The Tween used for following the Path.
      *
      * @name Phaser.GameObjects.PathFollower#pathTween
@@ -83,7 +92,7 @@ var PathFollower = {
      * Settings for the PathFollower.
      *
      * @name Phaser.GameObjects.PathFollower#pathConfig
-     * @type {?Phaser.GameObjects.PathFollower.Types.PathConfig}
+     * @type {?Phaser.Types.GameObjects.PathFollower.PathConfig}
      * @default null
      * @since 3.0.0
      */
@@ -93,7 +102,7 @@ var PathFollower = {
      * Records the direction of the follower so it can change direction.
      *
      * @name Phaser.GameObjects.PathFollower#_prevDirection
-     * @type {integer}
+     * @type {number}
      * @private
      * @since 3.0.0
      */
@@ -102,15 +111,15 @@ var PathFollower = {
     /**
      * Set the Path that this PathFollower should follow.
      *
-     * Optionally accepts {@link Phaser.GameObjects.PathFollower.Types.PathConfig} settings.
+     * Optionally accepts {@link Phaser.Types.GameObjects.PathFollower.PathConfig} settings.
      *
      * @method Phaser.GameObjects.Components.PathFollower#setPath
      * @since 3.0.0
      *
      * @param {Phaser.Curves.Path} path - The Path this PathFollower is following. It can only follow one Path at a time.
-     * @param {Phaser.GameObjects.PathFollower.Types.PathConfig} [config] - Settings for the PathFollower.
+     * @param {(number|Phaser.Types.GameObjects.PathFollower.PathConfig|Phaser.Types.Tweens.NumberTweenBuilderConfig)} [config] - Settings for the PathFollower.
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     setPath: function (path, config)
     {
@@ -142,7 +151,7 @@ var PathFollower = {
      * @param {boolean} value - Whether the PathFollower should automatically rotate to point in the direction of the Path.
      * @param {number} [offset=0] - Rotation offset in degrees.
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     setRotateToPath: function (value, offset)
     {
@@ -178,10 +187,10 @@ var PathFollower = {
      * @method Phaser.GameObjects.Components.PathFollower#startFollow
      * @since 3.3.0
      *
-     * @param {(number|Phaser.GameObjects.PathFollower.Types.PathConfig)} [config={}] - The duration of the follow, or a PathFollower config object.
+     * @param {(number|Phaser.Types.GameObjects.PathFollower.PathConfig|Phaser.Types.Tweens.NumberTweenBuilderConfig)} [config={}] - The duration of the follow, or a PathFollower config object.
      * @param {number} [startAt=0] - Optional start position of the follow, between 0 and 1.
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     startFollow: function (config, startAt)
     {
@@ -221,7 +230,7 @@ var PathFollower = {
                 tweenData.elapsed = tweenData.duration * seek;
                 var v = tweenData.ease(tweenData.progress);
                 tweenData.current = tweenData.start + ((tweenData.end - tweenData.start) * v);
-                tweenData.target[tweenData.key] = tweenData.current;
+                tweenData.setTargetValue();
             };
         }
 
@@ -234,6 +243,15 @@ var PathFollower = {
         {
             this.pathVector = new Vector2();
         }
+
+        if (!this.pathDelta)
+        {
+            this.pathDelta = new Vector2();
+        }
+
+        this.pathDelta.reset();
+
+        config.persist = true;
 
         this.pathTween = this.scene.sys.tweens.addCounter(config);
 
@@ -271,7 +289,7 @@ var PathFollower = {
      * @method Phaser.GameObjects.Components.PathFollower#pauseFollow
      * @since 3.3.0
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     pauseFollow: function ()
     {
@@ -293,7 +311,7 @@ var PathFollower = {
      * @method Phaser.GameObjects.Components.PathFollower#resumeFollow
      * @since 3.3.0
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     resumeFollow: function ()
     {
@@ -315,7 +333,7 @@ var PathFollower = {
      * @method Phaser.GameObjects.Components.PathFollower#stopFollow
      * @since 3.3.0
      *
-     * @return {Phaser.GameObjects.PathFollower} This Game Object.
+     * @return {this} This Game Object.
      */
     stopFollow: function ()
     {
@@ -335,27 +353,40 @@ var PathFollower = {
      * Called automatically by the Scene step, should not typically be called directly.
      *
      * @method Phaser.GameObjects.Components.PathFollower#pathUpdate
-     * @protected
      * @since 3.17.0
      */
     pathUpdate: function ()
     {
         var tween = this.pathTween;
 
-        if (tween)
+        if (tween && tween.data)
         {
             var tweenData = tween.data[0];
+            var pathDelta = this.pathDelta;
+            var pathVector = this.pathVector;
 
-            if (tweenData.state !== TWEEN_CONST.PLAYING_FORWARD && tweenData.state !== TWEEN_CONST.PLAYING_BACKWARD)
+            pathDelta.copy(pathVector).negate();
+
+            if (tweenData.state === TWEEN_CONST.COMPLETE)
+            {
+                this.path.getPoint(tweenData.end, pathVector);
+
+                pathDelta.add(pathVector);
+                pathVector.add(this.pathOffset);
+
+                this.setPosition(pathVector.x, pathVector.y);
+
+                return;
+            }
+            else if (tweenData.state !== TWEEN_CONST.PLAYING_FORWARD && tweenData.state !== TWEEN_CONST.PLAYING_BACKWARD)
             {
                 //  If delayed, etc then bail out
                 return;
             }
 
-            var pathVector = this.pathVector;
-
             this.path.getPoint(tween.getValue(), pathVector);
 
+            pathDelta.add(pathVector);
             pathVector.add(this.pathOffset);
 
             var oldX = this.x;

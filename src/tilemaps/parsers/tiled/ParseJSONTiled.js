@@ -1,22 +1,20 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-var Formats = require('../../Formats');
-var MapData = require('../../mapdata/MapData');
-var ParseTileLayers = require('./ParseTileLayers');
-var ParseImageLayers = require('./ParseImageLayers');
-var ParseTilesets = require('./ParseTilesets');
-var ParseObjectLayers = require('./ParseObjectLayers');
-var BuildTilesetIndex = require('./BuildTilesetIndex');
 var AssignTileProperties = require('./AssignTileProperties');
-var GetFastValue = require('../../../utils/object/GetFastValue');
-
-/**
- * @namespace Phaser.Tilemaps.Parsers.Tiled
- */
+var BuildTilesetIndex = require('./BuildTilesetIndex');
+var CONST = require('../../const/ORIENTATION_CONST');
+var DeepCopy = require('../../../utils/object/DeepCopy');
+var Formats = require('../../Formats');
+var FromOrientationString = require('../FromOrientationString');
+var MapData = require('../../mapdata/MapData');
+var ParseImageLayers = require('./ParseImageLayers');
+var ParseObjectLayers = require('./ParseObjectLayers');
+var ParseTileLayers = require('./ParseTileLayers');
+var ParseTilesets = require('./ParseTilesets');
 
 /**
  * Parses a Tiled JSON object into a new MapData object.
@@ -25,7 +23,7 @@ var GetFastValue = require('../../../utils/object/GetFastValue');
  * @since 3.0.0
  *
  * @param {string} name - The name of the tilemap, used to set the name on the MapData.
- * @param {object} json - The Tiled JSON object.
+ * @param {object} source - The original Tiled JSON object. This is deep copied by this function.
  * @param {boolean} insertNull - Controls how empty tiles, tiles with an index of -1, in the map
  * data are handled. If `true`, empty locations will get a value of `null`. If `false`, empty
  * location will get a Tile object with an index of -1. If you've a large sparsely populated map and
@@ -35,13 +33,9 @@ var GetFastValue = require('../../../utils/object/GetFastValue');
  *
  * @return {?Phaser.Tilemaps.MapData} The created MapData object, or `null` if the data can't be parsed.
  */
-var ParseJSONTiled = function (name, json, insertNull)
+var ParseJSONTiled = function (name, source, insertNull)
 {
-    if (json.orientation !== 'orthogonal')
-    {
-        console.warn('Only orthogonal map types are supported in this version of Phaser');
-        return null;
-    }
+    var json = DeepCopy(source);
 
     //  Map data will consist of: layers, objects, images, tilesets, sizes
     var mapData = new MapData({
@@ -50,7 +44,7 @@ var ParseJSONTiled = function (name, json, insertNull)
         name: name,
         tileWidth: json.tilewidth,
         tileHeight: json.tileheight,
-        orientation: json.orientation,
+        orientation: FromOrientationString(json.orientation),
         format: Formats.TILED_JSON,
         version: json.version,
         properties: json.properties,
@@ -58,10 +52,18 @@ var ParseJSONTiled = function (name, json, insertNull)
         infinite: json.infinite
     });
 
+    if (mapData.orientation === CONST.HEXAGONAL)
+    {
+        mapData.hexSideLength = json.hexsidelength;
+        mapData.staggerAxis = json.staggeraxis;
+        mapData.staggerIndex = json.staggerindex;
+    }
+
     mapData.layers = ParseTileLayers(json, insertNull);
     mapData.images = ParseImageLayers(json);
 
     var sets = ParseTilesets(json);
+
     mapData.tilesets = sets.tilesets;
     mapData.imageCollections = sets.imageCollections;
 

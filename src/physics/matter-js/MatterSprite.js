@@ -1,10 +1,10 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-var AnimationComponent = require('../../gameobjects/components/Animation');
+var AnimationState = require('../../animations/AnimationState');
 var Class = require('../../utils/Class');
 var Components = require('./components');
 var GameObject = require('../../gameobjects/GameObject');
@@ -48,8 +48,10 @@ var Vector2 = require('../../math/Vector2');
  * @extends Phaser.GameObjects.Components.Depth
  * @extends Phaser.GameObjects.Components.Flip
  * @extends Phaser.GameObjects.Components.GetBounds
+ * @extends Phaser.GameObjects.Components.Mask
  * @extends Phaser.GameObjects.Components.Origin
  * @extends Phaser.GameObjects.Components.Pipeline
+ * @extends Phaser.GameObjects.Components.PostPipeline
  * @extends Phaser.GameObjects.Components.ScrollFactor
  * @extends Phaser.GameObjects.Components.Size
  * @extends Phaser.GameObjects.Components.Texture
@@ -57,12 +59,12 @@ var Vector2 = require('../../math/Vector2');
  * @extends Phaser.GameObjects.Components.Transform
  * @extends Phaser.GameObjects.Components.Visible
  *
- * @param {Phaser.Physics.Matter.World} world - [description]
+ * @param {Phaser.Physics.Matter.World} world - A reference to the Matter.World instance that this body belongs to.
  * @param {number} x - The horizontal position of this Game Object in the world.
  * @param {number} y - The vertical position of this Game Object in the world.
- * @param {string} texture - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
- * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
- * @param {object} [options={}] - Matter.js configuration object.
+ * @param {(string|Phaser.Textures.Texture)} texture - The key, or instance of the Texture this Game Object will use to render with, as stored in the Texture Manager.
+ * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+ * @param {Phaser.Types.Physics.Matter.MatterBodyConfig} [options] - An optional Body configuration object that is used to set initial Body properties on creation.
  */
 var MatterSprite = new Class({
 
@@ -90,14 +92,24 @@ var MatterSprite = new Class({
     {
         GameObject.call(this, world.scene, 'Sprite');
 
-        this.anims = new AnimationComponent(this);
+        /**
+         * The internal crop data object, as used by `setCrop` and passed to the `Frame.setCropUVs` method.
+         *
+         * @name Phaser.Physics.Matter.Sprite#_crop
+         * @type {object}
+         * @private
+         * @since 3.24.0
+         */
+        this._crop = this.resetCropObject();
+
+        this.anims = new AnimationState(this);
 
         this.setTexture(texture, frame);
         this.setSizeToFrame();
         this.setOrigin();
 
         /**
-         * [description]
+         * A reference to the Matter.World instance that this body belongs to.
          *
          * @name Phaser.Physics.Matter.Sprite#world
          * @type {Phaser.Physics.Matter.World}
@@ -106,7 +118,7 @@ var MatterSprite = new Class({
         this.world = world;
 
         /**
-         * [description]
+         * An internal temp vector used for velocity and force calculations.
          *
          * @name Phaser.Physics.Matter.Sprite#_tempVec2
          * @type {Phaser.Math.Vector2}
@@ -128,7 +140,8 @@ var MatterSprite = new Class({
 
         this.setPosition(x, y);
 
-        this.initPipeline('TextureTintPipeline');
+        this.initPipeline();
+        this.initPostPipeline(true);
     }
 
 });

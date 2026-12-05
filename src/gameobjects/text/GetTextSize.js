@@ -1,20 +1,20 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
  * Returns an object containing dimensions of the Text object.
  *
- * @function Phaser.GameObjects.Text.GetTextSize
+ * @function Phaser.GameObjects.GetTextSize
  * @since 3.0.0
  *
  * @param {Phaser.GameObjects.Text} text - The Text object to calculate the size from.
- * @param {Phaser.GameObjects.Text.Types.TextMetrics} size - The Text metrics to use when calculating the size.
- * @param {array} lines - The lines of text to calculate the size from.
+ * @param {Phaser.Types.GameObjects.Text.TextMetrics} size - The Text metrics to use when calculating the size.
+ * @param {string[]} lines - The lines of text to calculate the size from.
  *
- * @return {object} An object containing dimensions of the Text object.
+ * @return {Phaser.Types.GameObjects.Text.GetTextSizeObject} An object containing dimensions of the Text object.
  */
 var GetTextSize = function (text, size, lines)
 {
@@ -40,6 +40,11 @@ var GetTextSize = function (text, size, lines)
         var lineWidth = style.strokeThickness;
 
         lineWidth += context.measureText(lines[i]).width;
+
+        if (lines[i].length > 1)
+        {
+            lineWidth += text.letterSpacing * (lines[i].length - 1);
+        }
 
         // Adjust for wrapped text
         if (style.wordWrap)

@@ -1,14 +1,14 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
 var Frame = require('./Frame');
 var TextureSource = require('./TextureSource');
 
-var TEXTURE_MISSING_ERROR = 'Texture.frame missing: ';
+var TEXTURE_MISSING_ERROR = 'Texture "%s" has no frame "%s"';
 
 /**
  * @classdesc
@@ -16,7 +16,7 @@ var TEXTURE_MISSING_ERROR = 'Texture.frame missing: ';
  * The Frames represent the different areas of the Texture. For example a texture atlas
  * may have many Frames, one for each element within the atlas. Where-as a single image would have
  * just one frame, that encompasses the whole image.
- * 
+ *
  * Every Texture, no matter where it comes from, always has at least 1 frame called the `__BASE` frame.
  * This frame represents the entirety of the source image.
  *
@@ -32,7 +32,7 @@ var TEXTURE_MISSING_ERROR = 'Texture.frame missing: ';
  *
  * @param {Phaser.Textures.TextureManager} manager - A reference to the Texture Manager this Texture belongs to.
  * @param {string} key - The unique string-based key of this Texture.
- * @param {(HTMLImageElement|HTMLCanvasElement|HTMLImageElement[]|HTMLCanvasElement[])} source - An array of sources that are used to create the texture. Usually Images, but can also be a Canvas.
+ * @param {(HTMLImageElement|HTMLCanvasElement|HTMLImageElement[]|HTMLCanvasElement[]|Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper)} source - An array of sources that are used to create the texture. Usually Images, but can also be a Canvas.
  * @param {number} [width] - The width of the Texture. This is optional and automatically derived from the source images.
  * @param {number} [height] - The height of the Texture. This is optional and automatically derived from the source images.
  */
@@ -115,12 +115,12 @@ var Texture = new Class({
 
         /**
          * The total number of Frames in this Texture, including the `__BASE` frame.
-         * 
+         *
          * A Texture will always contain at least 1 frame because every Texture contains a `__BASE` frame by default,
          * in addition to any extra frames that have been added to it, such as when parsing a Sprite Sheet or Texture Atlas.
          *
          * @name Phaser.Textures.Texture#frameTotal
-         * @type {integer}
+         * @type {number}
          * @default 0
          * @since 3.0.0
          */
@@ -137,14 +137,14 @@ var Texture = new Class({
      * Adds a new Frame to this Texture.
      *
      * A Frame is a rectangular region of a TextureSource with a unique index or string-based key.
-     * 
+     *
      * The name given must be unique within this Texture. If it already exists, this method will return `null`.
      *
      * @method Phaser.Textures.Texture#add
      * @since 3.0.0
      *
-     * @param {(integer|string)} name - The name of this Frame. The name is unique within the Texture.
-     * @param {integer} sourceIndex - The index of the TextureSource that this Frame is a part of.
+     * @param {(number|string)} name - The name of this Frame. The name is unique within the Texture.
+     * @param {number} sourceIndex - The index of the TextureSource that this Frame is a part of.
      * @param {number} x - The x coordinate of the top-left of this Frame.
      * @param {number} y - The y coordinate of the top-left of this Frame.
      * @param {number} width - The width of this Frame.
@@ -178,6 +178,35 @@ var Texture = new Class({
     },
 
     /**
+     * Removes the given Frame from this Texture. The Frame is destroyed immediately.
+     *
+     * Any Game Objects using this Frame should stop using it _before_ you remove it,
+     * as it does not happen automatically.
+     *
+     * @method Phaser.Textures.Texture#remove
+     * @since 3.19.0
+     *
+     * @param {string} name - The key of the Frame to remove.
+     *
+     * @return {boolean} True if a Frame with the matching key was removed from this Texture.
+     */
+    remove: function (name)
+    {
+        if (this.has(name))
+        {
+            var frame = this.get(name);
+
+            frame.destroy();
+
+            delete this.frames[name];
+
+            return true;
+        }
+
+        return false;
+    },
+
+    /**
      * Checks to see if a Frame matching the given key exists within this Texture.
      *
      * @method Phaser.Textures.Texture#has
@@ -189,7 +218,7 @@ var Texture = new Class({
      */
     has: function (name)
     {
-        return (this.frames[name]);
+        return this.frames.hasOwnProperty(name);
     },
 
     /**
@@ -202,7 +231,7 @@ var Texture = new Class({
      * @method Phaser.Textures.Texture#get
      * @since 3.0.0
      *
-     * @param {(string|integer)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
+     * @param {(string|number)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
      *
      * @return {Phaser.Textures.Frame} The Texture Frame.
      */
@@ -218,7 +247,7 @@ var Texture = new Class({
 
         if (!frame)
         {
-            console.warn(TEXTURE_MISSING_ERROR + name);
+            console.warn(TEXTURE_MISSING_ERROR, this.key, name);
 
             frame = this.frames[this.firstFrame];
         }
@@ -237,7 +266,7 @@ var Texture = new Class({
      *
      * @param {Phaser.Textures.TextureSource} source - The TextureSource to check.
      *
-     * @return {integer} The index of the TextureSource within this Texture, or -1 if not in this Texture.
+     * @return {number} The index of the TextureSource within this Texture, or -1 if not in this Texture.
      */
     getTextureSourceIndex: function (source)
     {
@@ -258,7 +287,7 @@ var Texture = new Class({
      * @method Phaser.Textures.Texture#getFramesFromTextureSource
      * @since 3.0.0
      *
-     * @param {integer} sourceIndex - The index of the TextureSource to get the Frames from.
+     * @param {number} sourceIndex - The index of the TextureSource to get the Frames from.
      * @param {boolean} [includeBase=false] - Include the `__BASE` Frame in the output array?
      *
      * @return {Phaser.Textures.Frame[]} An array of Texture Frames.
@@ -285,6 +314,61 @@ var Texture = new Class({
         }
 
         return out;
+    },
+
+    /**
+     * Based on the given Texture Source Index, this method will get all of the Frames using
+     * that source and then work out the bounds that they encompass, returning them in an object.
+     *
+     * This is useful if this Texture is, for example, a sprite sheet within an Atlas, and you
+     * need to know the total bounds of the sprite sheet.
+     *
+     * @method Phaser.Textures.Texture#getFrameBounds
+     * @since 3.80.0
+     *
+     * @param {number} [sourceIndex=0] - The index of the TextureSource to get the Frame bounds from.
+     *
+     * @return {Phaser.Types.Math.RectangleLike} An object containing the bounds of the Frames using the given Texture Source Index.
+     */
+    getFrameBounds: function (sourceIndex)
+    {
+        if (sourceIndex === undefined) { sourceIndex = 0; }
+
+        var frames = this.getFramesFromTextureSource(sourceIndex, true);
+
+        var baseFrame = frames[0];
+
+        var minX = baseFrame.cutX;
+        var minY = baseFrame.cutY;
+        var maxX = baseFrame.cutX + baseFrame.cutWidth;
+        var maxY = baseFrame.cutY + baseFrame.cutHeight;
+
+        for (var i = 1; i < frames.length; i++)
+        {
+            var frame = frames[i];
+
+            if (frame.cutX < minX)
+            {
+                minX = frame.cutX;
+            }
+
+            if (frame.cutY < minY)
+            {
+                minY = frame.cutY;
+            }
+
+            if (frame.cutX + frame.cutWidth > maxX)
+            {
+                maxX = frame.cutX + frame.cutWidth;
+            }
+
+            if (frame.cutY + frame.cutHeight > maxY)
+            {
+                maxY = frame.cutY + frame.cutHeight;
+            }
+        }
+
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
     },
 
     /**
@@ -327,7 +411,7 @@ var Texture = new Class({
      * @method Phaser.Textures.Texture#getSourceImage
      * @since 3.0.0
      *
-     * @param {(string|integer)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
+     * @param {(string|number)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
      *
      * @return {(HTMLImageElement|HTMLCanvasElement|Phaser.GameObjects.RenderTexture)} The DOM Image, Canvas Element or Render Texture.
      */
@@ -346,7 +430,7 @@ var Texture = new Class({
         }
         else
         {
-            console.warn(TEXTURE_MISSING_ERROR + name);
+            console.warn(TEXTURE_MISSING_ERROR, this.key, name);
 
             return this.frames['__BASE'].source.image;
         }
@@ -361,7 +445,7 @@ var Texture = new Class({
      * @method Phaser.Textures.Texture#getDataSourceImage
      * @since 3.7.0
      *
-     * @param {(string|integer)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
+     * @param {(string|number)} [name] - The string-based name, or integer based index, of the Frame to get from this Texture.
      *
      * @return {(HTMLImageElement|HTMLCanvasElement)} The DOM Image or Canvas Element.
      */
@@ -377,7 +461,7 @@ var Texture = new Class({
 
         if (!frame)
         {
-            console.warn(TEXTURE_MISSING_ERROR + name);
+            console.warn(TEXTURE_MISSING_ERROR, this.key, name);
 
             idx = this.frames['__BASE'].sourceIndex;
         }
@@ -406,7 +490,7 @@ var Texture = new Class({
         {
             data = [ data ];
         }
-        
+
         for (var i = 0; i < data.length; i++)
         {
             var source = this.source[i];
@@ -453,22 +537,33 @@ var Texture = new Class({
     destroy: function ()
     {
         var i;
+        var source = this.source;
+        var dataSource = this.dataSource;
 
-        for (i = 0; i < this.source.length; i++)
+        for (i = 0; i < source.length; i++)
         {
-            this.source[i].destroy();
+            if (source[i])
+            {
+                source[i].destroy();
+            }
         }
 
-        for (i = 0; i < this.dataSource.length; i++)
+        for (i = 0; i < dataSource.length; i++)
         {
-            this.dataSource[i].destroy();
+            if (dataSource[i])
+            {
+                dataSource[i].destroy();
+            }
         }
 
         for (var frameName in this.frames)
         {
             var frame = this.frames[frameName];
 
-            frame.destroy();
+            if (frame)
+            {
+                frame.destroy();
+            }
         }
 
         this.source = [];

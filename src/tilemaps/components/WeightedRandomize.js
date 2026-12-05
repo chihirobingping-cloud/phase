@@ -1,10 +1,11 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var GetTilesWithin = require('./GetTilesWithin');
+var MATH = require('../../math');
 
 /**
  * Randomizes the indexes of a rectangular region of tiles (in tile coordinates) within the
@@ -22,26 +23,26 @@ var GetTilesWithin = require('./GetTilesWithin');
  * method only modifies tile indexes and does not change collision information.
  *
  * @function Phaser.Tilemaps.Components.WeightedRandomize
- * @private
  * @since 3.0.0
  *
- * @param {integer} [tileX=0] - The left most tile index (in tile coordinates) to use as the origin of the area.
- * @param {integer} [tileY=0] - The top most tile index (in tile coordinates) to use as the origin of the area.
- * @param {integer} [width=max width based on tileX] - How many tiles wide from the `tileX` index the area will be.
- * @param {integer} [height=max height based on tileY] - How many tiles tall from the `tileY` index the area will be.
- * @param {object[]} [weightedIndexes] - An array of objects to randomly draw from during
+ * @param {number} tileX - The left most tile index (in tile coordinates) to use as the origin of the area.
+ * @param {number} tileY - The top most tile index (in tile coordinates) to use as the origin of the area.
+ * @param {number} width - How many tiles wide from the `tileX` index the area will be.
+ * @param {number} height - How many tiles tall from the `tileY` index the area will be.
+ * @param {object[]} weightedIndexes - An array of objects to randomly draw from during
  * randomization. They should be in the form: { index: 0, weight: 4 } or
  * { index: [0, 1], weight: 4 } if you wish to draw from multiple tile indexes.
  * @param {Phaser.Tilemaps.LayerData} layer - The Tilemap Layer to act upon.
  */
 var WeightedRandomize = function (tileX, tileY, width, height, weightedIndexes, layer)
 {
-    if (weightedIndexes === undefined) { return; }
+    if (!weightedIndexes) { return; }
 
     var i;
     var tiles = GetTilesWithin(tileX, tileY, width, height, null, layer);
 
     var weightTotal = 0;
+
     for (i = 0; i < weightedIndexes.length; i++)
     {
         weightTotal += weightedIndexes[i].weight;
@@ -51,17 +52,20 @@ var WeightedRandomize = function (tileX, tileY, width, height, weightedIndexes, 
 
     for (i = 0; i < tiles.length; i++)
     {
-        var rand = Math.random() * weightTotal;
+        var rand = MATH.RND.frac() * weightTotal;
         var sum = 0;
         var randomIndex = -1;
+
         for (var j = 0; j < weightedIndexes.length; j++)
         {
             sum += weightedIndexes[j].weight;
+
             if (rand <= sum)
             {
                 var chosen = weightedIndexes[j].index;
+
                 randomIndex = Array.isArray(chosen)
-                    ? chosen[Math.floor(Math.random() * chosen.length)]
+                    ? chosen[Math.floor(MATH.RND.frac() * chosen.length)]
                     : chosen;
                 break;
             }

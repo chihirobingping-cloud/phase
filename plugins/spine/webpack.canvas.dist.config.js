@@ -1,9 +1,9 @@
 'use strict';
 
 const webpack = require('webpack');
-const UglifyJSPlugin = require('uglifyjs-webpack-plugin');
-const CleanWebpackPlugin = require('clean-webpack-plugin');
+const TerserPlugin = require('terser-webpack-plugin');
 const exec = require('child_process').exec;
+const RemovePlugin = require('remove-files-webpack-plugin');
 
 module.exports = {
     mode: 'production',
@@ -11,19 +11,15 @@ module.exports = {
     context: `${__dirname}/src/`,
 
     entry: {
-        'SpineCanvasPlugin': './SpineCanvasPlugin.js',
-        'SpineCanvasPlugin.min': './SpineCanvasPlugin.js'
+        'SpineCanvasPlugin': './SpinePlugin.js',
+        'SpineCanvasPlugin.min': './SpinePlugin.js'
     },
 
     output: {
         path: `${__dirname}/dist/`,
         filename: '[name].js',
-        library: 'SpineCanvasPlugin',
-        libraryTarget: 'umd',
-        sourceMapFilename: '[file].map',
-        devtoolModuleFilenameTemplate: 'webpack:///[resource-path]', // string
-        devtoolFallbackModuleFilenameTemplate: 'webpack:///[resource-path]?[hash]', // string
-        umdNamedDefine: true
+        library: 'SpinePlugin',
+        libraryTarget: 'window'
     },
 
     performance: { hints: false },
@@ -32,44 +28,44 @@ module.exports = {
         rules: [
             {
                 test: require.resolve('./src/runtimes/spine-canvas.js'),
-                use: 'imports-loader?this=>window'
+                loader: 'imports-loader',
+                options: {
+                    type: 'commonjs',
+                    wrapper: 'window'
+                }
             },
             {
                 test: require.resolve('./src/runtimes/spine-canvas.js'),
-                use: 'exports-loader?spine'
-            },
-            {
-                test: require.resolve('./src/runtimes/spine-webgl.js'),
-                use: 'imports-loader?this=>window'
-            },
-            {
-                test: require.resolve('./src/runtimes/spine-webgl.js'),
-                use: 'exports-loader?spine'
+                loader: 'exports-loader',
+                options: {
+                    type: 'commonjs',
+                    exports: 'single spine'
+                }
             }
         ]
     },
 
     resolve: {
         alias: {
-            'SpineCanvas': './runtimes/spine-canvas.js',
-            'SpineWebGL': './runtimes/spine-webgl.js'
-        },
+            'Spine': './runtimes/spine-canvas.js'
+        }
     },
 
     optimization: {
         minimizer: [
-            new UglifyJSPlugin({
+            new TerserPlugin({
                 include: /\.min\.js$/,
                 parallel: true,
-                sourceMap: false,
-                uglifyOptions: {
+                extractComments: false,
+                terserOptions: {
+                    format: {
+                        comments: false
+                    },
                     compress: true,
                     ie8: false,
                     ecma: 5,
-                    output: {comments: false},
                     warnings: false
-                },
-                warningsFilter: () => false
+                }
             })
         ]
     },
@@ -79,7 +75,14 @@ module.exports = {
             "typeof CANVAS_RENDERER": JSON.stringify(true),
             "typeof WEBGL_RENDERER": JSON.stringify(false)
         }),
-        new CleanWebpackPlugin([ 'dist' ]),
+        new RemovePlugin({
+            before: {
+                before: {
+                    root: './plugins/spine/dist/',
+                    include: [ 'SpineCanvasPlugin.js', 'SpineCanvasPlugin.min.js' ]
+                }
+            }
+        }),
         {
             apply: (compiler) => {
                 compiler.hooks.afterEmit.tap('AfterEmitPlugin', (compilation) => {

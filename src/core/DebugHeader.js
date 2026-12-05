@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var CONST = require('../const');
@@ -41,11 +41,11 @@ var DebugHeader = function (game)
 
     var audioType;
 
-    if (deviceAudio.webAudio && !(audioConfig && audioConfig.disableWebAudio))
+    if (deviceAudio.webAudio && !audioConfig.disableWebAudio)
     {
         audioType = 'Web Audio';
     }
-    else if ((audioConfig && audioConfig.noAudio) || (!deviceAudio.webAudio && !deviceAudio.audioData))
+    else if (audioConfig.noAudio || (!deviceAudio.webAudio && !deviceAudio.audioData))
     {
         audioType = 'No Audio';
     }
@@ -70,7 +70,6 @@ var DebugHeader = function (game)
                 args.push('background: ' + color);
 
                 lastColor = color;
-
             });
 
             //  inject the text color
@@ -83,8 +82,8 @@ var DebugHeader = function (game)
             args.push('color: ' + config.bannerTextColor + '; background: ' + config.bannerBackgroundColor);
         }
 
-        //  URL link background color (always white)
-        args.push('background: #fff');
+        //  URL link background color (always transparent to support different browser themes)
+        args.push('background: transparent');
 
         if (config.gameTitle)
         {

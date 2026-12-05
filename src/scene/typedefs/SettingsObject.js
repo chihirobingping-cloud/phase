@@ -1,5 +1,5 @@
 /**
- * @typedef {object} Phaser.Scenes.Types.SettingsObject
+ * @typedef {object} Phaser.Types.Scenes.SettingsObject
  * @since 3.0.0
  *
  * @property {number} status - The current status of the Scene. Maps to the Scene constants.
@@ -9,13 +9,13 @@
  * @property {boolean} isBooted - Has the Scene finished booting?
  * @property {boolean} isTransition - Is the Scene in a state of transition?
  * @property {?Phaser.Scene} transitionFrom - The Scene this Scene is transitioning from, if set.
- * @property {integer} transitionDuration - The duration of the transition, if set.
+ * @property {number} transitionDuration - The duration of the transition, if set.
  * @property {boolean} transitionAllowInput - Is this Scene allowed to receive input during transitions?
  * @property {object} data - a data bundle passed to this Scene from the Scene Manager.
- * @property {(false|Phaser.Loader.FileTypes.PackFileConfig)} pack - The Loader Packfile to be loaded before the Scene begins.
- * @property {?(Phaser.Cameras.Scene2D.Types.JSONCamera|Phaser.Cameras.Scene2D.Types.JSONCamera[])} cameras - The Camera configuration object.
+ * @property {(false|Phaser.Types.Loader.FileTypes.PackFileSection)} pack - Files to be loaded before the Scene begins.
+ * @property {?(Phaser.Types.Cameras.Scene2D.CameraConfig|Phaser.Types.Cameras.Scene2D.CameraConfig[])} cameras - The Camera configuration object.
  * @property {Object.<string, string>} map - The Scene's Injection Map.
- * @property {object} physics - The physics configuration object for the Scene.
- * @property {object} loader - The loader configuration object for the Scene.
+ * @property {Phaser.Types.Core.PhysicsConfig} physics - The physics configuration object for the Scene.
+ * @property {Phaser.Types.Core.LoaderConfig} loader - The loader configuration object for the Scene.
  * @property {(false|*)} plugins - The plugin configuration object for the Scene.
  */

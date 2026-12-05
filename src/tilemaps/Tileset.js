@@ -1,14 +1,15 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
+var Vector2 = require('../math/Vector2');
 
 /**
  * @classdesc
- * A Tileset is a combination of an image containing the tiles and a container for data about
+ * A Tileset is a combination of a single image containing the tiles and a container for data about
  * each tile.
  *
  * @class Tileset
@@ -17,21 +18,21 @@ var Class = require('../utils/Class');
  * @since 3.0.0
  *
  * @param {string} name - The name of the tileset in the map data.
- * @param {integer} firstgid - The first tile index this tileset contains.
- * @param {integer} [tileWidth=32] - Width of each tile (in pixels).
- * @param {integer} [tileHeight=32] - Height of each tile (in pixels).
- * @param {integer} [tileMargin=0] - The margin around all tiles in the sheet (in pixels).
- * @param {integer} [tileSpacing=0] - The spacing between each tile in the sheet (in pixels).
+ * @param {number} firstgid - The first tile index this tileset contains.
+ * @param {number} [tileWidth=32] - Width of each tile (in pixels).
+ * @param {number} [tileHeight=32] - Height of each tile (in pixels).
+ * @param {number} [tileMargin=0] - The margin around all tiles in the sheet (in pixels).
+ * @param {number} [tileSpacing=0] - The spacing between each tile in the sheet (in pixels).
  * @param {object} [tileProperties={}] - Custom properties defined per tile in the Tileset.
  * These typically are custom properties created in Tiled when editing a tileset.
- * @param {object} [tileData={}] - Data stored per tile. These typically are created in Tiled
- * when editing a tileset, e.g. from Tiled's tile collision editor or terrain editor.
+ * @param {object} [tileData={}] - Data stored per tile. These typically are created in Tiled when editing a tileset, e.g. from Tiled's tile collision editor or terrain editor.
+ * @param {object} [tileOffset={x: 0, y: 0}] - Tile texture drawing offset.
  */
 var Tileset = new Class({
 
     initialize:
 
-    function Tileset (name, firstgid, tileWidth, tileHeight, tileMargin, tileSpacing, tileProperties, tileData)
+    function Tileset (name, firstgid, tileWidth, tileHeight, tileMargin, tileSpacing, tileProperties, tileData, tileOffset)
     {
         if (tileWidth === undefined || tileWidth <= 0) { tileWidth = 32; }
         if (tileHeight === undefined || tileHeight <= 0) { tileHeight = 32; }
@@ -53,7 +54,7 @@ var Tileset = new Class({
          * The starting index of the first tile index this Tileset contains.
          *
          * @name Phaser.Tilemaps.Tileset#firstgid
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.firstgid = firstgid;
@@ -62,7 +63,7 @@ var Tileset = new Class({
          * The width of each tile (in pixels). Use setTileSize to change.
          *
          * @name Phaser.Tilemaps.Tileset#tileWidth
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -72,7 +73,7 @@ var Tileset = new Class({
          * The height of each tile (in pixels). Use setTileSize to change.
          *
          * @name Phaser.Tilemaps.Tileset#tileHeight
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -82,7 +83,7 @@ var Tileset = new Class({
          * The margin around the tiles in the sheet (in pixels). Use `setSpacing` to change.
          *
          * @name Phaser.Tilemaps.Tileset#tileMargin
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -92,7 +93,7 @@ var Tileset = new Class({
          * The spacing between each the tile in the sheet (in pixels). Use `setSpacing` to change.
          *
          * @name Phaser.Tilemaps.Tileset#tileSpacing
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -119,6 +120,21 @@ var Tileset = new Class({
         this.tileData = tileData;
 
         /**
+         * Controls the drawing offset from the tile origin.
+         * Defaults to 0x0, no offset.
+         *
+         * @name Phaser.Tilemaps.Tileset#tileOffset
+         * @type {Phaser.Math.Vector2}
+         * @since 3.60.0
+         */
+        this.tileOffset = new Vector2();
+
+        if (tileOffset !== undefined)
+        {
+            this.tileOffset.set(tileOffset.x, tileOffset.y);
+        }
+
+        /**
          * The cached image that contains the individual tiles. Use setImage to set.
          *
          * @name Phaser.Tilemaps.Tileset#image
@@ -132,7 +148,7 @@ var Tileset = new Class({
          * The gl texture used by the WebGL renderer.
          *
          * @name Phaser.Tilemaps.Tileset#glTexture
-         * @type {?WebGLTexture}
+         * @type {?Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper}
          * @readonly
          * @since 3.11.0
          */
@@ -142,7 +158,7 @@ var Tileset = new Class({
          * The number of tile rows in the the tileset.
          *
          * @name Phaser.Tilemaps.Tileset#rows
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -152,7 +168,7 @@ var Tileset = new Class({
          * The number of tile columns in the tileset.
          *
          * @name Phaser.Tilemaps.Tileset#columns
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -162,7 +178,7 @@ var Tileset = new Class({
          * The total number of tiles in the tileset.
          *
          * @name Phaser.Tilemaps.Tileset#total
-         * @type {integer}
+         * @type {number}
          * @readonly
          * @since 3.0.0
          */
@@ -187,7 +203,7 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#getTileProperties
      * @since 3.0.0
      *
-     * @param {integer} tileIndex - The unique id of the tile across all tilesets in the map.
+     * @param {number} tileIndex - The unique id of the tile across all tilesets in the map.
      *
      * @return {?(object|undefined)}
      */
@@ -206,7 +222,7 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#getTileData
      * @since 3.0.0
      *
-     * @param {integer} tileIndex - The unique id of the tile across all tilesets in the map.
+     * @param {number} tileIndex - The unique id of the tile across all tilesets in the map.
      *
      * @return {?object|undefined}
      */
@@ -224,7 +240,7 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#getTileCollisionGroup
      * @since 3.0.0
      *
-     * @param {integer} tileIndex - The unique id of the tile across all tilesets in the map.
+     * @param {number} tileIndex - The unique id of the tile across all tilesets in the map.
      *
      * @return {?object}
      */
@@ -241,7 +257,7 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#containsTileIndex
      * @since 3.0.0
      *
-     * @param {integer} tileIndex - The unique id of the tile across all tilesets in the map.
+     * @param {number} tileIndex - The unique id of the tile across all tilesets in the map.
      *
      * @return {boolean}
      */
@@ -260,7 +276,7 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#getTileTextureCoordinates
      * @since 3.0.0
      *
-     * @param {integer} tileIndex - The unique id of the tile across all tilesets in the map.
+     * @param {number} tileIndex - The unique id of the tile across all tilesets in the map.
      *
      * @return {?object} Object in the form { x, y } representing the top-left UV coordinate
      * within the Tileset image.
@@ -286,9 +302,20 @@ var Tileset = new Class({
     {
         this.image = texture;
 
-        this.glTexture = texture.get().source.glTexture;
+        var frame = texture.get();
 
-        this.updateTileData(this.image.source[0].width, this.image.source[0].height);
+        var bounds = texture.getFrameBounds();
+
+        this.glTexture = frame.source.glTexture;
+
+        if (frame.width > bounds.width || frame.height > bounds.height)
+        {
+            this.updateTileData(frame.width, frame.height);
+        }
+        else
+        {
+            this.updateTileData(bounds.width, bounds.height, bounds.x, bounds.y);
+        }
 
         return this;
     },
@@ -299,8 +326,8 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#setTileSize
      * @since 3.0.0
      *
-     * @param {integer} [tileWidth] - The width of a tile in pixels.
-     * @param {integer} [tileHeight] - The height of a tile in pixels.
+     * @param {number} [tileWidth] - The width of a tile in pixels.
+     * @param {number} [tileHeight] - The height of a tile in pixels.
      *
      * @return {Phaser.Tilemaps.Tileset} This Tileset object.
      */
@@ -318,13 +345,13 @@ var Tileset = new Class({
     },
 
     /**
-     * Sets the tile margin & spacing and updates the tile data (rows, columns, etc.).
+     * Sets the tile margin and spacing and updates the tile data (rows, columns, etc.).
      *
      * @method Phaser.Tilemaps.Tileset#setSpacing
      * @since 3.0.0
      *
-     * @param {integer} [margin] - The margin around the tiles in the sheet (in pixels).
-     * @param {integer} [spacing] - The spacing between the tiles in the sheet (in pixels).
+     * @param {number} [margin] - The margin around the tiles in the sheet (in pixels).
+     * @param {number} [spacing] - The spacing between the tiles in the sheet (in pixels).
      *
      * @return {Phaser.Tilemaps.Tileset} This Tileset object.
      */
@@ -347,13 +374,18 @@ var Tileset = new Class({
      * @method Phaser.Tilemaps.Tileset#updateTileData
      * @since 3.0.0
      *
-     * @param {integer} imageWidth - The (expected) width of the image to slice.
-     * @param {integer} imageHeight - The (expected) height of the image to slice.
+     * @param {number} imageWidth - The (expected) width of the image to slice.
+     * @param {number} imageHeight - The (expected) height of the image to slice.
+     * @param {number} [offsetX=0] - The x offset in the source texture where the tileset starts.
+     * @param {number} [offsetY=0] - The y offset in the source texture where the tileset starts.
      *
      * @return {Phaser.Tilemaps.Tileset} This Tileset object.
      */
-    updateTileData: function (imageWidth, imageHeight)
+    updateTileData: function (imageWidth, imageHeight, offsetX, offsetY)
     {
+        if (offsetX === undefined) { offsetX = 0; }
+        if (offsetY === undefined) { offsetY = 0; }
+
         var rowCount = (imageHeight - this.tileMargin * 2 + this.tileSpacing) / (this.tileHeight + this.tileSpacing);
         var colCount = (imageWidth - this.tileMargin * 2 + this.tileSpacing) / (this.tileWidth + this.tileSpacing);
 
@@ -375,8 +407,8 @@ var Tileset = new Class({
 
         this.texCoordinates.length = 0;
 
-        var tx = this.tileMargin;
-        var ty = this.tileMargin;
+        var tx = this.tileMargin + offsetX;
+        var ty = this.tileMargin + offsetY;
 
         for (var y = 0; y < this.rows; y++)
         {
@@ -386,7 +418,7 @@ var Tileset = new Class({
                 tx += this.tileWidth + this.tileSpacing;
             }
 
-            tx = this.tileMargin;
+            tx = this.tileMargin + offsetX;
             ty += this.tileHeight + this.tileSpacing;
         }
 

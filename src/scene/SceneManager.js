@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -21,6 +21,12 @@ var Systems = require('./Systems');
  * The Scene Manager is a Game level system, responsible for creating, processing and updating all of the
  * Scenes in a Game instance.
  *
+ * You should not usually interact directly with the Scene Manager at all. Instead, you should use
+ * the Scene Plugin, which is available from every Scene in your game via the `this.scene` property.
+ *
+ * Using methods in this Scene Manager directly will break queued operations and can cause runtime
+ * errors. Instead, go via the Scene Plugin. Every feature this Scene Manager provides is also
+ * available via the Scene Plugin.
  *
  * @class SceneManager
  * @memberof Phaser.Scenes
@@ -49,7 +55,7 @@ var SceneManager = new Class({
          * An object that maps the keys to the scene so we can quickly get a scene from a key without iteration.
          *
          * @name Phaser.Scenes.SceneManager#keys
-         * @type {object}
+         * @type {Record<string, Phaser.Scene>}
          * @since 3.0.0
          */
         this.keys = {};
@@ -58,7 +64,7 @@ var SceneManager = new Class({
          * The array in which all of the scenes are kept.
          *
          * @name Phaser.Scenes.SceneManager#scenes
-         * @type {array}
+         * @type {Phaser.Scene[]}
          * @since 3.0.0
          */
         this.scenes = [];
@@ -136,6 +142,18 @@ var SceneManager = new Class({
          */
         this.customViewports = 0;
 
+        /**
+         * This system Scene is created during `bootQueue` and is a default
+         * empty Scene that lives outside of the Scene list, but can be used
+         * by plugins and managers that need access to a live Scene, without
+         * being tied to one.
+         *
+         * @name Phaser.Scenes.SceneManager#systemScene
+         * @type {Phaser.Scene}
+         * @since 3.60.0
+         */
+        this.systemScene;
+
         if (sceneConfig)
         {
             if (!Array.isArray(sceneConfig))
@@ -163,6 +181,7 @@ var SceneManager = new Class({
      *
      * @method Phaser.Scenes.SceneManager#bootQueue
      * @private
+     * @fires Phaser.Core.Events#SYSTEM_READY
      * @since 3.2.0
      */
     bootQueue: function ()
@@ -171,6 +190,11 @@ var SceneManager = new Class({
         {
             return;
         }
+
+        //  Create the system Scene
+        this.systemScene = this.createSceneFromInstance('__SYSTEM', new Scene());
+
+        this.game.events.emit(GameEvents.SYSTEM_READY, this.systemScene, this);
 
         var i;
         var entry;
@@ -280,15 +304,13 @@ var SceneManager = new Class({
             //  Clear the pending lists
             this._start.length = 0;
             this._pending.length = 0;
-
-            return;
         }
 
         for (i = 0; i < this._queue.length; i++)
         {
             entry = this._queue[i];
 
-            this[entry.op](entry.keyA, entry.keyB);
+            this[entry.op](entry.keyA, entry.keyB, entry.data);
         }
 
         this._queue.length = 0;
@@ -312,9 +334,9 @@ var SceneManager = new Class({
      * @since 3.0.0
      *
      * @param {string} key - A unique key used to reference the Scene, i.e. `MainMenu` or `Level1`.
-     * @param {(Phaser.Scene|Phaser.Scenes.Types.SettingsConfig|Phaser.Scenes.Types.CreateSceneFromObjectConfig|function)} sceneConfig - The config for the Scene
+     * @param {(Phaser.Types.Scenes.SceneType)} sceneConfig - The config for the Scene
      * @param {boolean} [autoStart=false] - If `true` the Scene will be started immediately after being added.
-     * @param {object} [data] - Optional data object. This will be set as Scene.settings.data and passed to `Scene.init`.
+     * @param {object} [data] - Optional data object. This will be set as `Scene.settings.data` and passed to `Scene.init`, and `Scene.create`.
      *
      * @return {?Phaser.Scene} The added Scene, if it was added immediately, otherwise `null`.
      */
@@ -397,41 +419,39 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#remove
      * @since 3.2.0
      *
-     * @param {(string|Phaser.Scene)} scene - The Scene to be removed.
+     * @param {string} key - A unique key used to reference the Scene, i.e. `MainMenu` or `Level1`.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     remove: function (key)
     {
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'remove', keyA: key, keyB: null });
+            return this.queueOp('remove', key);
         }
-        else
+
+        var sceneToRemove = this.getScene(key);
+
+        if (!sceneToRemove || sceneToRemove.sys.isTransitioning())
         {
-            var sceneToRemove = this.getScene(key);
+            return this;
+        }
 
-            if (!sceneToRemove || sceneToRemove.sys.isTransitioning())
+        var index = this.scenes.indexOf(sceneToRemove);
+        var sceneKey = sceneToRemove.sys.settings.key;
+
+        if (index > -1)
+        {
+            delete this.keys[sceneKey];
+            this.scenes.splice(index, 1);
+
+            if (this._start.indexOf(sceneKey) > -1)
             {
-                return this;
+                index = this._start.indexOf(sceneKey);
+                this._start.splice(index, 1);
             }
 
-            var index = this.scenes.indexOf(sceneToRemove);
-            var sceneKey = sceneToRemove.sys.settings.key;
-
-            if (index > -1)
-            {
-                delete this.keys[sceneKey];
-                this.scenes.splice(index, 1);
-
-                if (this._start.indexOf(sceneKey) > -1)
-                {
-                    index = this._start.indexOf(sceneKey);
-                    this._start.splice(index, 1);
-                }
-
-                sceneToRemove.sys.destroy();
-            }
+            sceneToRemove.sys.destroy();
         }
 
         return this;
@@ -451,6 +471,8 @@ var SceneManager = new Class({
     {
         var sys = scene.sys;
         var settings = sys.settings;
+
+        sys.sceneUpdate = NOOP;
 
         if (scene.init)
         {
@@ -477,20 +499,12 @@ var SceneManager = new Class({
         {
             scene.preload.call(scene);
 
-            //  Is the loader empty?
-            if (loader.list.size === 0)
-            {
-                this.create(scene);
-            }
-            else
-            {
-                settings.status = CONST.LOADING;
+            settings.status = CONST.LOADING;
 
-                //  Start the loader going as we have something in the queue
-                loader.once(LoaderEvents.COMPLETE, this.loadComplete, this);
+            //  Start the loader going as we have something in the queue
+            loader.once(LoaderEvents.COMPLETE, this.loadComplete, this);
 
-                loader.start();
-            }
+            loader.start();
         }
         else
         {
@@ -512,16 +526,7 @@ var SceneManager = new Class({
      */
     loadComplete: function (loader)
     {
-        var scene = loader.scene;
-
-        //  TODO - Remove. This should *not* be handled here
-        //  Try to unlock HTML5 sounds every time any loader completes
-        if (this.game.sound.onBlurPausedSounds)
-        {
-            this.game.sound.unlock();
-        }
-
-        this.create(scene);
+        this.create(loader.scene);
     },
 
     /**
@@ -561,6 +566,11 @@ var SceneManager = new Class({
             if (sys.settings.status > CONST.START && sys.settings.status <= CONST.RUNNING)
             {
                 sys.step(time, delta);
+            }
+
+            if (sys.scenePlugin && sys.scenePlugin._target)
+            {
+                sys.scenePlugin.step(time, delta);
             }
         }
     },
@@ -610,6 +620,11 @@ var SceneManager = new Class({
             settings.status = CONST.CREATING;
 
             scene.create.call(scene, settings.data);
+
+            if (settings.status === CONST.DESTROYED)
+            {
+                return;
+            }
         }
 
         if (settings.isTransition)
@@ -655,7 +670,7 @@ var SceneManager = new Class({
 
             if (this.keys.hasOwnProperty(key))
             {
-                throw new Error('Cannot add a Scene with duplicate key: ' + key);
+                throw new Error('Cannot add Scene with duplicate key: ' + key);
             }
 
             return this.createSceneFromInstance(key, newScene);
@@ -688,11 +703,7 @@ var SceneManager = new Class({
     {
         var configKey = newScene.sys.settings.key;
 
-        if (configKey !== '')
-        {
-            key = configKey;
-        }
-        else
+        if (configKey === '')
         {
             newScene.sys.settings.key = key;
         }
@@ -710,7 +721,7 @@ var SceneManager = new Class({
      * @since 3.0.0
      *
      * @param {string} key - The key of the Scene.
-     * @param {(string|Phaser.Scenes.Types.SettingsConfig|Phaser.Scenes.Types.CreateSceneFromObjectConfig)} sceneConfig - The Scene config.
+     * @param {(string|Phaser.Types.Scenes.SettingsConfig|Phaser.Types.Scenes.CreateSceneFromObjectConfig)} sceneConfig - The Scene config.
      *
      * @return {Phaser.Scene} The created Scene.
      */
@@ -763,6 +774,11 @@ var SceneManager = new Class({
         {
             for (var propertyKey in sceneConfig.extend)
             {
+                if (!sceneConfig.extend.hasOwnProperty(propertyKey))
+                {
+                    continue;
+                }
+
                 var value = sceneConfig.extend[propertyKey];
 
                 if (propertyKey === 'data' && newScene.hasOwnProperty('data') && typeof value === 'object')
@@ -788,7 +804,7 @@ var SceneManager = new Class({
      * @since 3.0.0
      *
      * @param {string} key - The key to check in the Scene config.
-     * @param {(Phaser.Scene|Phaser.Scenes.Types.SettingsConfig|function)} sceneConfig - The Scene config.
+     * @param {(Phaser.Scene|Phaser.Types.Scenes.SettingsConfig|function)} sceneConfig - The Scene config.
      *
      * @return {string} The Scene key.
      */
@@ -813,7 +829,7 @@ var SceneManager = new Class({
 
         if (this.keys.hasOwnProperty(key))
         {
-            throw new Error('Cannot add a Scene with duplicate key: ' + key);
+            throw new Error('Cannot add Scene with duplicate key: ' + key);
         }
         else
         {
@@ -823,12 +839,14 @@ var SceneManager = new Class({
 
     /**
      * Returns an array of all the current Scenes being managed by this Scene Manager.
-     * 
+     *
      * You can filter the output by the active state of the Scene and choose to have
      * the array returned in normal or reversed order.
      *
      * @method Phaser.Scenes.SceneManager#getScenes
      * @since 3.16.0
+     *
+     * @generic {Phaser.Scene[]} T - [$return]
      *
      * @param {boolean} [isActive=true] - Only include Scene's that are currently active?
      * @param {boolean} [inReverse=false] - Return the array of Scenes in reverse?
@@ -857,14 +875,21 @@ var SceneManager = new Class({
     },
 
     /**
-     * Retrieves a Scene.
+     * Retrieves a Scene based on the given key.
+     *
+     * If an actual Scene is passed to this method, it can be used to check if
+     * its currently within the Scene Manager, or not.
      *
      * @method Phaser.Scenes.SceneManager#getScene
      * @since 3.0.0
      *
-     * @param {string|Phaser.Scene} key - The Scene to retrieve.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     * @genericUse {T} - [$return]
      *
-     * @return {?Phaser.Scene} The Scene.
+     * @param {(string|Phaser.Scene)} key - The key of the Scene to retrieve.
+     *
+     * @return {?Phaser.Scene} The Scene, or `null` if no matching Scene was found.
      */
     getScene: function (key)
     {
@@ -895,9 +920,12 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#isActive
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is running.
+     * @param {(string|Phaser.Scene)} key - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is running, or `null` if no matching Scene was found.
      */
     isActive: function (key)
     {
@@ -917,9 +945,12 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#isPaused
      * @since 3.17.0
      *
-     * @param {string} key - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is paused.
+     * @param {(string|Phaser.Scene)} key - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is paused, or `null` if no matching Scene was found.
      */
     isPaused: function (key)
     {
@@ -939,9 +970,12 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#isVisible
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is visible.
+     * @param {(string|Phaser.Scene)} key - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is visible, or `null` if no matching Scene was found.
      */
     isVisible: function (key)
     {
@@ -961,9 +995,12 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#isSleeping
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is sleeping.
+     * @param {(string|Phaser.Scene)} key - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is sleeping, or `null` if no matching Scene was found.
      */
     isSleeping: function (key)
     {
@@ -983,10 +1020,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#pause
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to pause.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to pause.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted by its pause event.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     pause: function (key, data)
     {
@@ -1006,10 +1046,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#resume
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to resume.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to resume.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted by its resume event.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     resume: function (key, data)
     {
@@ -1029,10 +1072,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#sleep
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to put to sleep.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to put to sleep.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted by its sleep event.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     sleep: function (key, data)
     {
@@ -1052,10 +1098,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#wake
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to wake up.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to wake up.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted by its wake event.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     wake: function (key, data)
     {
@@ -1070,7 +1119,7 @@ var SceneManager = new Class({
     },
 
     /**
-     * Runs the given Scene, but does not change the state of this Scene.
+     * Runs the given Scene.
      *
      * If the given Scene is paused, it will resume it. If sleeping, it will wake it.
      * If not running at all, it will be started.
@@ -1081,10 +1130,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#run
      * @since 3.10.0
      *
-     * @param {string} key - The Scene to run.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to run.
      * @param {object} [data] - A data object that will be passed to the Scene on start, wake, or resume.
      *
-     * @return {Phaser.Scenes.SceneManager} This Scene Manager.
+     * @return {this} This Scene Manager instance.
      */
     run: function (key, data)
     {
@@ -1108,7 +1160,7 @@ var SceneManager = new Class({
             //  Sleeping?
             scene.sys.wake(data);
         }
-        else if (scene.sys.isBooted && !scene.sys.isActive())
+        else if (scene.sys.isPaused())
         {
             //  Paused?
             scene.sys.resume(data);
@@ -1121,15 +1173,20 @@ var SceneManager = new Class({
     },
 
     /**
-     * Starts the given Scene.
+     * Starts the given Scene, if it is not starting, loading, or creating.
+     *
+     * If the Scene is running, paused, or sleeping, it will be shutdown and then started.
      *
      * @method Phaser.Scenes.SceneManager#start
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to start.
-     * @param {object} [data] - Optional data object to pass to Scene.Settings and Scene.init.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @param {(string|Phaser.Scene)} key - The Scene to start.
+     * @param {object} [data] - Optional data object to pass to `Scene.Settings` and `Scene.init`, and `Scene.create`.
+     *
+     * @return {this} This Scene Manager instance.
      */
     start: function (key, data)
     {
@@ -1146,47 +1203,67 @@ var SceneManager = new Class({
 
         var scene = this.getScene(key);
 
-        if (scene)
+        if (!scene)
         {
-            //  If the Scene is already running (perhaps they called start from a launched sub-Scene?)
-            //  then we close it down before starting it again.
-            if (scene.sys.isActive() || scene.sys.isPaused())
-            {
-                scene.sys.shutdown();
-
-                scene.sys.start(data);
-            }
-            else
-            {
-                scene.sys.start(data);
-
-                var loader;
-    
-                if (scene.sys.load)
-                {
-                    loader = scene.sys.load;
-                }
-    
-                //  Files payload?
-                if (loader && scene.sys.settings.hasOwnProperty('pack'))
-                {
-                    loader.reset();
-    
-                    if (loader.addPack({ payload: scene.sys.settings.pack }))
-                    {
-                        scene.sys.settings.status = CONST.LOADING;
-    
-                        loader.once(LoaderEvents.COMPLETE, this.payloadComplete, this);
-    
-                        loader.start();
-    
-                        return this;
-                    }
-                }
-            }
-
-            this.bootScene(scene);
+            console.warn('Scene key not found: ' + key);
+            return this;
         }
+
+        var sys = scene.sys;
+        var status = sys.settings.status;
+
+        //  If the scene is already started but not yet running,
+        //  let it continue.
+        if (status >= CONST.START && status <= CONST.CREATING)
+        {
+            return this;
+        }
+
+        //  If the Scene is already running, paused, or sleeping,
+        //  close it down before starting it again.
+        else if (status >= CONST.RUNNING && status <= CONST.SLEEPING)
+        {
+            sys.shutdown();
+
+            sys.sceneUpdate = NOOP;
+
+            sys.start(data);
+        }
+
+        //  If the Scene is INIT or SHUTDOWN,
+        //  start it directly.
+        else
+        {
+            sys.sceneUpdate = NOOP;
+
+            sys.start(data);
+
+            var loader;
+
+            if (sys.load)
+            {
+                loader = sys.load;
+            }
+
+            //  Files payload?
+            if (loader && sys.settings.hasOwnProperty('pack'))
+            {
+                loader.reset();
+
+                if (loader.addPack({ payload: sys.settings.pack }))
+                {
+                    sys.settings.status = CONST.LOADING;
+
+                    loader.once(LoaderEvents.COMPLETE, this.payloadComplete, this);
+
+                    loader.start();
+
+                    return this;
+                }
+            }
+        }
+
+        this.bootScene(scene);
 
         return this;
     },
@@ -1197,17 +1274,29 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#stop
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to stop.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @param {(string|Phaser.Scene)} key - The Scene to stop.
+     * @param {object} [data] - Optional data object to pass to Scene.shutdown.
+     *
+     * @return {this} This Scene Manager instance.
      */
-    stop: function (key)
+    stop: function (key, data)
     {
         var scene = this.getScene(key);
 
-        if (scene && !scene.sys.isTransitioning())
+        if (scene && !scene.sys.isTransitioning() && scene.sys.settings.status !== CONST.SHUTDOWN)
         {
-            scene.sys.shutdown();
+            var loader = scene.sys.load;
+
+            if (loader)
+            {
+                loader.off(LoaderEvents.COMPLETE, this.loadComplete, this);
+                loader.off(LoaderEvents.COMPLETE, this.payloadComplete, this);
+            }
+
+            scene.sys.shutdown(data);
         }
 
         return this;
@@ -1219,12 +1308,16 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#switch
      * @since 3.0.0
      *
-     * @param {string} from - The Scene to sleep.
-     * @param {string} to - The Scene to start.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [from,to]
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @param {(string|Phaser.Scene)} from - The Scene to sleep.
+     * @param {(string|Phaser.Scene)} to - The Scene to start.
+     * @param {object} [data] - Optional data object to pass to `Scene.Settings` and `Scene.init`, and `Scene.create`. It is only passed when the scene starts for the first time.
+     *
+     * @return {this} This Scene Manager instance.
      */
-    switch: function (from, to)
+    switch: function (from, to, data)
     {
         var sceneA = this.getScene(from);
         var sceneB = this.getScene(to);
@@ -1235,11 +1328,11 @@ var SceneManager = new Class({
 
             if (this.isSleeping(to))
             {
-                this.wake(to);
+                this.wake(to, data);
             }
             else
             {
-                this.start(to);
+                this.start(to, data);
             }
         }
 
@@ -1252,7 +1345,10 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#getAt
      * @since 3.0.0
      *
-     * @param {integer} index - The index of the Scene to retrieve.
+     * @generic {Phaser.Scene} T
+     * @genericUse {T} - [$return]
+     *
+     * @param {number} index - The index of the Scene to retrieve.
      *
      * @return {(Phaser.Scene|undefined)} The Scene.
      */
@@ -1267,9 +1363,12 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#getIndex
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} key - The key of the Scene.
      *
-     * @return {integer} The index of the Scene.
+     * @return {number} The index of the Scene.
      */
     getIndex: function (key)
     {
@@ -1286,27 +1385,29 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#bringToTop
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} key - The Scene to move.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     bringToTop: function (key)
     {
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'bringToTop', keyA: key, keyB: null });
+            return this.queueOp('bringToTop', key);
         }
-        else
+
+        var index = this.getIndex(key);
+        var scenes = this.scenes;
+
+        if (index !== -1 && index < scenes.length)
         {
-            var index = this.getIndex(key);
+            var scene = this.getScene(key);
 
-            if (index !== -1 && index < this.scenes.length)
-            {
-                var scene = this.getScene(key);
-
-                this.scenes.splice(index, 1);
-                this.scenes.push(scene);
-            }
+            scenes.splice(index, 1);
+            scenes.push(scene);
         }
 
         return this;
@@ -1320,27 +1421,28 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#sendToBack
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} key - The Scene to move.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     sendToBack: function (key)
     {
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'sendToBack', keyA: key, keyB: null });
+            return this.queueOp('sendToBack', key);
         }
-        else
+
+        var index = this.getIndex(key);
+
+        if (index !== -1 && index > 0)
         {
-            var index = this.getIndex(key);
+            var scene = this.getScene(key);
 
-            if (index !== -1 && index > 0)
-            {
-                var scene = this.getScene(key);
-
-                this.scenes.splice(index, 1);
-                this.scenes.unshift(scene);
-            }
+            this.scenes.splice(index, 1);
+            this.scenes.unshift(scene);
         }
 
         return this;
@@ -1352,29 +1454,30 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#moveDown
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} key - The Scene to move.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     moveDown: function (key)
     {
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'moveDown', keyA: key, keyB: null });
+            return this.queueOp('moveDown', key);
         }
-        else
+
+        var indexA = this.getIndex(key);
+
+        if (indexA > 0)
         {
-            var indexA = this.getIndex(key);
+            var indexB = indexA - 1;
+            var sceneA = this.getScene(key);
+            var sceneB = this.getAt(indexB);
 
-            if (indexA > 0)
-            {
-                var indexB = indexA - 1;
-                var sceneA = this.getScene(key);
-                var sceneB = this.getAt(indexB);
-
-                this.scenes[indexA] = sceneB;
-                this.scenes[indexB] = sceneA;
-            }
+            this.scenes[indexA] = sceneB;
+            this.scenes[indexB] = sceneA;
         }
 
         return this;
@@ -1386,29 +1489,30 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#moveUp
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} key - The Scene to move.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     moveUp: function (key)
     {
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'moveUp', keyA: key, keyB: null });
+            return this.queueOp('moveUp', key);
         }
-        else
+
+        var indexA = this.getIndex(key);
+
+        if (indexA < this.scenes.length - 1)
         {
-            var indexA = this.getIndex(key);
+            var indexB = indexA + 1;
+            var sceneA = this.getScene(key);
+            var sceneB = this.getAt(indexB);
 
-            if (indexA < this.scenes.length - 1)
-            {
-                var indexB = indexA + 1;
-                var sceneA = this.getScene(key);
-                var sceneB = this.getAt(indexB);
-
-                this.scenes[indexA] = sceneB;
-                this.scenes[indexB] = sceneA;
-            }
+            this.scenes[indexA] = sceneB;
+            this.scenes[indexB] = sceneA;
         }
 
         return this;
@@ -1416,16 +1520,20 @@ var SceneManager = new Class({
 
     /**
      * Moves a Scene so it is immediately above another Scene in the Scenes list.
+     * If the Scene is already above the other, it isn't moved.
      *
      * This means it will render over the top of the other Scene.
      *
      * @method Phaser.Scenes.SceneManager#moveAbove
      * @since 3.2.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
+     *
      * @param {(string|Phaser.Scene)} keyA - The Scene that Scene B will be moved above.
      * @param {(string|Phaser.Scene)} keyB - The Scene to be moved.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     moveAbove: function (keyA, keyB)
     {
@@ -1436,23 +1544,21 @@ var SceneManager = new Class({
 
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'moveAbove', keyA: keyA, keyB: keyB });
+            return this.queueOp('moveAbove', keyA, keyB);
         }
-        else
+
+        var indexA = this.getIndex(keyA);
+        var indexB = this.getIndex(keyB);
+
+        if (indexA !== -1 && indexB !== -1 && indexB < indexA)
         {
-            var indexA = this.getIndex(keyA);
-            var indexB = this.getIndex(keyB);
+            var tempScene = this.getAt(indexB);
 
-            if (indexA !== -1 && indexB !== -1)
-            {
-                var tempScene = this.getAt(indexB);
+            //  Remove
+            this.scenes.splice(indexB, 1);
 
-                //  Remove
-                this.scenes.splice(indexB, 1);
-
-                //  Add in new location
-                this.scenes.splice(indexA + 1, 0, tempScene);
-            }
+            //  Add in new location
+            this.scenes.splice(indexA + (indexB > indexA), 0, tempScene);
         }
 
         return this;
@@ -1460,16 +1566,20 @@ var SceneManager = new Class({
 
     /**
      * Moves a Scene so it is immediately below another Scene in the Scenes list.
+     * If the Scene is already below the other, it isn't moved.
      *
      * This means it will render behind the other Scene.
      *
      * @method Phaser.Scenes.SceneManager#moveBelow
      * @since 3.2.0
      *
-     * @param {(string|Phaser.Scene)} keyA - The Scene that Scene B will be moved above.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
+     *
+     * @param {(string|Phaser.Scene)} keyA - The Scene that Scene B will be moved below.
      * @param {(string|Phaser.Scene)} keyB - The Scene to be moved.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     moveBelow: function (keyA, keyB)
     {
@@ -1480,29 +1590,27 @@ var SceneManager = new Class({
 
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'moveBelow', keyA: keyA, keyB: keyB });
+            return this.queueOp('moveBelow', keyA, keyB);
         }
-        else
+
+        var indexA = this.getIndex(keyA);
+        var indexB = this.getIndex(keyB);
+
+        if (indexA !== -1 && indexB !== -1 && indexB > indexA)
         {
-            var indexA = this.getIndex(keyA);
-            var indexB = this.getIndex(keyB);
+            var tempScene = this.getAt(indexB);
 
-            if (indexA !== -1 && indexB !== -1)
+            //  Remove
+            this.scenes.splice(indexB, 1);
+
+            if (indexA === 0)
             {
-                var tempScene = this.getAt(indexB);
-
-                //  Remove
-                this.scenes.splice(indexB, 1);
-
-                if (indexA === 0)
-                {
-                    this.scenes.unshift(tempScene);
-                }
-                else
-                {
-                    //  Add in new location
-                    this.scenes.splice(indexA, 0, tempScene);
-                }
+                this.scenes.unshift(tempScene);
+            }
+            else
+            {
+                //  Add in new location
+                this.scenes.splice(indexA - (indexB < indexA), 0, tempScene);
             }
         }
 
@@ -1518,13 +1626,14 @@ var SceneManager = new Class({
      *
      * @param {string} op - The operation to perform.
      * @param {(string|Phaser.Scene)} keyA - Scene A.
-     * @param {(string|Phaser.Scene)} [keyB] - Scene B.
+     * @param {(any|string|Phaser.Scene)} [keyB] - Scene B, or a data object.
+     * @param {any} [data] - Optional data object to pass.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
-    queueOp: function (op, keyA, keyB)
+    queueOp: function (op, keyA, keyB, data)
     {
-        this._queue.push({ op: op, keyA: keyA, keyB: keyB });
+        this._queue.push({ op: op, keyA: keyA, keyB: keyB, data: data });
 
         return this;
     },
@@ -1535,10 +1644,13 @@ var SceneManager = new Class({
      * @method Phaser.Scenes.SceneManager#swapPosition
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
+     *
      * @param {(string|Phaser.Scene)} keyA - The first Scene to swap.
      * @param {(string|Phaser.Scene)} keyB - The second Scene to swap.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Manager instance.
      */
     swapPosition: function (keyA, keyB)
     {
@@ -1549,20 +1661,18 @@ var SceneManager = new Class({
 
         if (this.isProcessing)
         {
-            this._queue.push({ op: 'swapPosition', keyA: keyA, keyB: keyB });
+            return this.queueOp('swapPosition', keyA, keyB);
         }
-        else
+
+        var indexA = this.getIndex(keyA);
+        var indexB = this.getIndex(keyB);
+
+        if (indexA !== indexB && indexA !== -1 && indexB !== -1)
         {
-            var indexA = this.getIndex(keyA);
-            var indexB = this.getIndex(keyB);
+            var tempScene = this.getAt(indexA);
 
-            if (indexA !== indexB && indexA !== -1 && indexB !== -1)
-            {
-                var tempScene = this.getAt(indexA);
-
-                this.scenes[indexA] = this.scenes[indexB];
-                this.scenes[indexB] = tempScene;
-            }
+            this.scenes[indexA] = this.scenes[indexB];
+            this.scenes[indexB] = tempScene;
         }
 
         return this;
@@ -1593,7 +1703,11 @@ var SceneManager = new Class({
     },
 
     /**
-     * Destroy the SceneManager and all of its Scene's systems.
+     * Destroy this Scene Manager and all of its systems.
+     *
+     * This process cannot be reversed.
+     *
+     * This method is called automatically when a Phaser Game instance is destroyed.
      *
      * @method Phaser.Scenes.SceneManager#destroy
      * @since 3.0.0
@@ -1607,6 +1721,8 @@ var SceneManager = new Class({
             sys.destroy();
         }
 
+        this.systemScene.sys.destroy();
+
         this.update = NOOP;
 
         this.scenes = [];
@@ -1616,6 +1732,7 @@ var SceneManager = new Class({
         this._queue = [];
 
         this.game = null;
+        this.systemScene = null;
     }
 
 });

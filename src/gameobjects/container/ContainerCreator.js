@@ -1,14 +1,15 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
+ * @author       Richard Davey <rich@phaser.io>
  * @author       Felipe Alfonso <@bitnenfer>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var BuildGameObject = require('../BuildGameObject');
 var Container = require('./Container');
 var GameObjectCreator = require('../GameObjectCreator');
 var GetAdvancedValue = require('../../utils/object/GetAdvancedValue');
+var GetFastValue = require('../../utils/object/GetFastValue');
 
 /**
  * Creates a new Container Game Object and returns it.
@@ -18,7 +19,7 @@ var GetAdvancedValue = require('../../utils/object/GetAdvancedValue');
  * @method Phaser.GameObjects.GameObjectCreator#container
  * @since 3.4.0
  *
- * @param {object} config - The configuration object this Game Object will use to create itself.
+ * @param {Phaser.Types.GameObjects.Container.ContainerConfig} config - The configuration object this Game Object will use to create itself.
  * @param {boolean} [addToScene] - Add this Game Object to the Scene after creating it? If set this argument overrides the `add` property in the config object.
  *
  * @return {Phaser.GameObjects.Container} The Game Object that was created.
@@ -29,8 +30,9 @@ GameObjectCreator.register('container', function (config, addToScene)
 
     var x = GetAdvancedValue(config, 'x', 0);
     var y = GetAdvancedValue(config, 'y', 0);
+    var children = GetFastValue(config, 'children', null);
 
-    var container = new Container(this.scene, x, y);
+    var container = new Container(this.scene, x, y, children);
 
     if (addToScene !== undefined)
     {
@@ -38,6 +40,6 @@ GameObjectCreator.register('container', function (config, addToScene)
     }
 
     BuildGameObject(this.scene, container, config);
-    
+
     return container;
 });

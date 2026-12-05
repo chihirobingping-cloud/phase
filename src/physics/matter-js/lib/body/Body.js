@@ -1,12 +1,11 @@
 /**
-* The `Matter.Body` module contains methods for creating and manipulating body models.
-* A `Matter.Body` is a rigid body that can be simulated by a `Matter.Engine`.
-* Factories for commonly used body configurations (such as rectangles, circles and other polygons) can be found in the module `Matter.Bodies`.
-*
-* See the included usage [examples](https://github.com/liabru/matter-js/tree/master/examples).
-
-* @class Body
-*/
+ * The `Matter.Body` module contains methods for creating and manipulating body models.
+ * A `Matter.Body` is a rigid body that can be simulated by a `Matter.Engine`.
+ * Factories for commonly used body configurations (such as rectangles, circles and other polygons) can be found in the module `Matter.Bodies`.
+ *
+ * See the included usage [examples](https://github.com/liabru/matter-js/tree/master/examples).
+ * @class Body
+ */
 
 var Body = {};
 
@@ -21,10 +20,12 @@ var Axes = require('../geometry/Axes');
 
 (function() {
 
+    Body._timeCorrection = true;
     Body._inertiaScale = 4;
     Body._nextCollidingGroupId = 1;
     Body._nextNonCollidingGroupId = -1;
     Body._nextCategory = 0x0001;
+    Body._baseDelta = 1000 / 60;
 
     /**
      * Creates a new rigid body model. The options parameter is an object that specifies any properties you wish to override the defaults.
@@ -40,16 +41,16 @@ var Axes = require('../geometry/Axes');
             id: Common.nextId(),
             type: 'body',
             label: 'Body',
-            gameObject: null,
             parts: [],
             plugin: {},
+            attractors: options.attractors || [],
+            wrapBounds: null,
             angle: 0,
-            vertices: Vertices.fromPath('L 0 0 L 40 0 L 40 40 L 0 40'),
+            vertices: null, // Phaser change: no point calling fromPath if they pass in vertices anyway
             position: { x: 0, y: 0 },
             force: { x: 0, y: 0 },
             torque: 0,
             positionImpulse: { x: 0, y: 0 },
-            previousPositionImpulse: { x: 0, y: 0 },
             constraintImpulse: { x: 0, y: 0, angle: 0 },
             totalContacts: 0,
             speed: 0,
@@ -59,8 +60,6 @@ var Axes = require('../geometry/Axes');
             isSensor: false,
             isStatic: false,
             isSleeping: false,
-            ignoreGravity: false,
-            ignorePointer: false,
             motion: 0,
             sleepThreshold: 60,
             density: 0.001,
@@ -75,18 +74,6 @@ var Axes = require('../geometry/Axes');
             },
             slop: 0.05,
             timeScale: 1,
-            render: {
-                visible: true,
-                opacity: 1,
-                sprite: {
-                    xScale: 1,
-                    yScale: 1,
-                    xOffset: 0,
-                    yOffset: 0
-                },
-                lineWidth: 0
-            },
-
             events: null,
             bounds: null,
             chamfer: null,
@@ -94,18 +81,67 @@ var Axes = require('../geometry/Axes');
             positionPrev: null,
             anglePrev: 0,
             parent: null,
-
             axes: null,
             area: 0,
             mass: 0,
+            inverseMass: 0,
             inertia: 0,
-
-            _original: null
+            deltaTime: 1000 / 60,
+            inverseInertia: 0,
+            _original: null,
+            render: {
+                visible: true,
+                opacity: 1,
+                sprite: {
+                    xOffset: 0,
+                    yOffset: 0
+                },
+                fillColor: null,            // custom Phaser property
+                fillOpacity: null,          // custom Phaser property
+                lineColor: null,            // custom Phaser property
+                lineOpacity: null,          // custom Phaser property
+                lineThickness: null         // custom Phaser property
+            },
+            gameObject: null,               // custom Phaser property
+            scale: { x: 1, y: 1 },          // custom Phaser property
+            centerOfMass: { x: 0, y: 0 },   // custom Phaser property (float, 0 - 1)
+            centerOffset: { x: 0, y: 0 },   // custom Phaser property (pixel values)
+            gravityScale: { x: 1, y: 1 },   // custom Phaser property
+            ignoreGravity: false,           // custom Phaser property
+            ignorePointer: false,           // custom Phaser property
+            onCollideCallback: null,        // custom Phaser property
+            onCollideEndCallback: null,     // custom Phaser property
+            onCollideActiveCallback: null,  // custom Phaser property
+            onCollideWith: {}               // custom Phaser property
         };
+
+        if (!options.hasOwnProperty('position') && options.hasOwnProperty('vertices'))
+        {
+            options.position = Vertices.centre(options.vertices);
+        }
+        else if (!options.hasOwnProperty('vertices'))
+        {
+            defaults.vertices = Vertices.fromPath('L 0 0 L 40 0 L 40 40 L 0 40');
+        }
 
         var body = Common.extend(defaults, options);
 
         _initProperties(body, options);
+
+        //  Helper function
+        body.setOnCollideWith = function (body, callback)
+        {
+            if (callback)
+            {
+                this.onCollideWith[body.id] = callback;
+            }
+            else
+            {
+                delete this.onCollideWith[body.id];
+            }
+
+            return this;
+        }
 
         return body;
     };
@@ -170,13 +206,26 @@ var Axes = require('../geometry/Axes');
             inertia: options.inertia || body.inertia
         });
 
-        // render properties
-        var defaultFillStyle = (body.isStatic ? '#2e2b44' : Common.choose(['#006BA6', '#0496FF', '#FFBC42', '#D81159', '#8F2D56'])),
-            defaultStrokeStyle = '#000';
-        body.render.fillStyle = body.render.fillStyle || defaultFillStyle;
-        body.render.strokeStyle = body.render.strokeStyle || defaultStrokeStyle;
-        body.render.sprite.xOffset += -(body.bounds.min.x - body.position.x) / (body.bounds.max.x - body.bounds.min.x);
-        body.render.sprite.yOffset += -(body.bounds.min.y - body.position.y) / (body.bounds.max.y - body.bounds.min.y);
+        if (body.parts.length === 1)
+        {
+            var bounds = body.bounds;
+
+            var centerOfMass = body.centerOfMass;
+            var centerOffset = body.centerOffset;
+
+            var bodyWidth = bounds.max.x - bounds.min.x;
+            var bodyHeight = bounds.max.y - bounds.min.y;
+
+            centerOfMass.x = -(bounds.min.x - body.position.x) / bodyWidth;
+            centerOfMass.y = -(bounds.min.y - body.position.y) / bodyHeight;
+
+            centerOffset.x = bodyWidth * centerOfMass.x;
+            centerOffset.y = bodyHeight * centerOfMass.y;
+        }
+
+        //  From Matter render code:
+        // body.render.sprite.xOffset += -(body.bounds.min.x - body.position.x) / (body.bounds.max.x - body.bounds.min.x);
+        // body.render.sprite.yOffset += -(body.bounds.min.y - body.position.y) / (body.bounds.max.y - body.bounds.min.y);
     };
 
     /**
@@ -197,8 +246,7 @@ var Axes = require('../geometry/Axes');
         }
 
         for (property in settings) {
-
-            if (!settings.hasOwnProperty(property))
+            if (!Object.prototype.hasOwnProperty.call(settings, property))
                 continue;
 
             value = settings[property];
@@ -234,12 +282,20 @@ var Axes = require('../geometry/Axes');
             case 'angularVelocity':
                 Body.setAngularVelocity(body, value);
                 break;
+            case 'speed':
+                Body.setSpeed(body, value);
+                break;
+            case 'angularSpeed':
+                Body.setAngularSpeed(body, value);
+                break;
             case 'parts':
                 Body.setParts(body, value);
                 break;
+            case 'centre':
+                Body.setCentre(body, value);
+                break;
             default:
                 body[property] = value;
-
             }
         }
     };
@@ -253,9 +309,9 @@ var Axes = require('../geometry/Axes');
     Body.setStatic = function(body, isStatic) {
         for (var i = 0; i < body.parts.length; i++) {
             var part = body.parts[i];
-            part.isStatic = isStatic;
 
             if (isStatic) {
+                if (!part.isStatic) {
                 part._original = {
                     restitution: part.restitution,
                     friction: part.friction,
@@ -265,6 +321,7 @@ var Axes = require('../geometry/Axes');
                     inverseMass: part.inverseMass,
                     inverseInertia: part.inverseInertia
                 };
+                }
 
                 part.restitution = 0;
                 part.friction = 1;
@@ -289,6 +346,7 @@ var Axes = require('../geometry/Axes');
 
                 part._original = null;
             }
+            part.isStatic = isStatic;
         }
     };
 
@@ -320,7 +378,7 @@ var Axes = require('../geometry/Axes');
     };
 
     /**
-     * Sets the moment of inertia (i.e. second moment of area) of the body of the body. 
+     * Sets the moment of inertia (i.e. second moment of area) of the body.
      * Inverse inertia is automatically updated to reflect the change. Mass is not changed.
      * @method setInertia
      * @param {body} body
@@ -365,6 +423,7 @@ var Axes = require('../geometry/Axes');
 
         // update geometry
         Vertices.translate(body.vertices, body.position);
+
         Bounds.update(body.bounds, body.vertices, body.velocity);
     };
 
@@ -419,12 +478,34 @@ var Axes = require('../geometry/Axes');
         // sum the properties of all compound parts of the parent body
         var total = Body._totalProperties(body);
 
+        //  Phaser addition
+        var cx = total.centre.x;
+        var cy = total.centre.y;
+
+        var bounds = body.bounds;
+        var centerOfMass = body.centerOfMass;
+        var centerOffset = body.centerOffset;
+
+        Bounds.update(bounds, body.vertices, body.velocity);
+
+        centerOfMass.x = -(bounds.min.x - cx) / (bounds.max.x - bounds.min.x);
+        centerOfMass.y = -(bounds.min.y - cy) / (bounds.max.y - bounds.min.y);
+
+        centerOffset.x = cx;
+        centerOffset.y = cy;
+
         body.area = total.area;
         body.parent = body;
-        body.position.x = total.centre.x;
-        body.position.y = total.centre.y;
-        body.positionPrev.x = total.centre.x;
-        body.positionPrev.y = total.centre.y;
+        body.position.x = cx;
+        body.position.y = cy;
+        body.positionPrev.x = cx;
+        body.positionPrev.y = cy;
+
+        //  Matter.js original
+        // body.position.x = total.centre.x;
+        // body.position.y = total.centre.y;
+        // body.positionPrev.x = total.centre.x;
+        // body.positionPrev.y = total.centre.y;
 
         Body.setMass(body, total.mass);
         Body.setInertia(body, total.inertia);
@@ -432,15 +513,49 @@ var Axes = require('../geometry/Axes');
     };
 
     /**
+     * Set the centre of mass of the body.
+     * The `centre` is a vector in world-space unless `relative` is set, in which case it is a translation.
+     * The centre of mass is the point the body rotates about and can be used to simulate non-uniform density.
+     * This is equal to moving `body.position` but not the `body.vertices`.
+     * Invalid if the `centre` falls outside the body's convex hull.
+     * @method setCentre
+     * @param {body} body
+     * @param {vector} centre
+     * @param {bool} relative
+     */
+    Body.setCentre = function(body, centre, relative) {
+        if (!relative) {
+            body.positionPrev.x = centre.x - (body.position.x - body.positionPrev.x);
+            body.positionPrev.y = centre.y - (body.position.y - body.positionPrev.y);
+            body.position.x = centre.x;
+            body.position.y = centre.y;
+        } else {
+            body.positionPrev.x += centre.x;
+            body.positionPrev.y += centre.y;
+            body.position.x += centre.x;
+            body.position.y += centre.y;
+        }
+    };
+
+    /**
      * Sets the position of the body instantly. Velocity, angle, force etc. are unchanged.
      * @method setPosition
      * @param {body} body
      * @param {vector} position
+     * @param {boolean} updateVelocity
      */
-    Body.setPosition = function(body, position) {
+    Body.setPosition = function(body, position, updateVelocity) {
         var delta = Vector.sub(position, body.position);
+        if (updateVelocity) {
+            body.positionPrev.x = body.position.x;
+            body.positionPrev.y = body.position.y;
+            body.velocity.x = delta.x;
+            body.velocity.y = delta.y;
+            body.speed = Vector.magnitude(delta);
+        } else {
         body.positionPrev.x += delta.x;
         body.positionPrev.y += delta.y;
+        }
 
         for (var i = 0; i < body.parts.length; i++) {
             var part = body.parts[i];
@@ -456,10 +571,17 @@ var Axes = require('../geometry/Axes');
      * @method setAngle
      * @param {body} body
      * @param {number} angle
+     * @param {boolean} updateVelocity
      */
-    Body.setAngle = function(body, angle) {
+    Body.setAngle = function(body, angle, updateVelocity) {
         var delta = angle - body.angle;
+        if (updateVelocity) {
+            body.anglePrev = body.angle;
+            body.angularVelocity = delta;
+            body.angularSpeed = Math.abs(delta);
+        } else {
         body.anglePrev += delta;
+        }
 
         for (var i = 0; i < body.parts.length; i++) {
             var part = body.parts[i];
@@ -480,11 +602,49 @@ var Axes = require('../geometry/Axes');
      * @param {vector} velocity
      */
     Body.setVelocity = function(body, velocity) {
-        body.positionPrev.x = body.position.x - velocity.x;
-        body.positionPrev.y = body.position.y - velocity.y;
-        body.velocity.x = velocity.x;
-        body.velocity.y = velocity.y;
+        var timeScale = body.deltaTime / Body._baseDelta;
+        body.positionPrev.x = body.position.x - velocity.x * timeScale;
+        body.positionPrev.y = body.position.y - velocity.y * timeScale;
+        body.velocity.x = (body.position.x - body.positionPrev.x) / timeScale;
+        body.velocity.y = (body.position.y - body.positionPrev.y) / timeScale;
         body.speed = Vector.magnitude(body.velocity);
+    };
+
+    /**
+     * Gets the current linear velocity of the body.
+     * @method getVelocity
+     * @param {body} body
+     * @return {vector} velocity
+     */
+    Body.getVelocity = function(body) {
+        var timeScale = Body._baseDelta / body.deltaTime;
+
+        return {
+            x: (body.position.x - body.positionPrev.x) * timeScale,
+            y: (body.position.y - body.positionPrev.y) * timeScale
+        };
+    };
+
+    /**
+     * Gets the current linear speed of the body.
+     * Equivalent to the magnitude of its velocity.
+     * @method getSpeed
+     * @param {body} body
+     * @return {number} speed
+     */
+    Body.getSpeed = function(body) {
+        return Vector.magnitude(Body.getVelocity(body));
+    };
+
+    /**
+     * Sets the current linear speed of the body.
+     * Direction is maintained. Affects body velocity.
+     * @method setSpeed
+     * @param {body} body
+     * @param {number} speed
+     */
+    Body.setSpeed = function(body, speed) {
+        Body.setVelocity(body, Vector.mult(Vector.normalise(Body.getVelocity(body)), speed));
     };
 
     /**
@@ -494,9 +654,42 @@ var Axes = require('../geometry/Axes');
      * @param {number} velocity
      */
     Body.setAngularVelocity = function(body, velocity) {
-        body.anglePrev = body.angle - velocity;
-        body.angularVelocity = velocity;
+        var timeScale = body.deltaTime / Body._baseDelta;
+        body.anglePrev = body.angle - velocity * timeScale;
+        body.angularVelocity = (body.angle - body.anglePrev) / timeScale;
         body.angularSpeed = Math.abs(body.angularVelocity);
+    };
+
+    /**
+     * Gets the current rotational velocity of the body.
+     * @method getAngularVelocity
+     * @param {body} body
+     * @return {number} angular velocity
+     */
+    Body.getAngularVelocity = function(body) {
+        return (body.angle - body.anglePrev) * Body._baseDelta / body.deltaTime;
+    };
+
+    /**
+     * Gets the current rotational speed of the body.
+     * Equivalent to the magnitude of its angular velocity.
+     * @method getAngularSpeed
+     * @param {body} body
+     * @return {number} angular speed
+     */
+    Body.getAngularSpeed = function(body) {
+        return Math.abs(Body.getAngularVelocity(body));
+    };
+
+    /**
+     * Sets the current rotational speed of the body.
+     * Direction is maintained. Affects body angular velocity.
+     * @method setAngularSpeed
+     * @param {body} body
+     * @param {number} speed
+     */
+    Body.setAngularSpeed = function(body, speed) {
+        Body.setAngularVelocity(body, Common.sign(Body.getAngularVelocity(body)) * speed);
     };
 
     /**
@@ -504,9 +697,10 @@ var Axes = require('../geometry/Axes');
      * @method translate
      * @param {body} body
      * @param {vector} translation
+     * @param {boolean} [updateVelocity]
      */
-    Body.translate = function(body, translation) {
-        Body.setPosition(body, Vector.add(body.position, translation));
+    Body.translate = function(body, translation, updateVelocity) {
+        Body.setPosition(body, Vector.add(body.position, translation), updateVelocity);
     };
 
     /**
@@ -515,22 +709,23 @@ var Axes = require('../geometry/Axes');
      * @param {body} body
      * @param {number} rotation
      * @param {vector} [point]
+     * @param {boolean} [updateVelocity]
      */
-    Body.rotate = function(body, rotation, point) {
+    Body.rotate = function(body, rotation, point, updateVelocity) {
         if (!point) {
-            Body.setAngle(body, body.angle + rotation);
+            Body.setAngle(body, body.angle + rotation, updateVelocity);
         } else {
             var cos = Math.cos(rotation),
                 sin = Math.sin(rotation),
                 dx = body.position.x - point.x,
                 dy = body.position.y - point.y;
-                
+
             Body.setPosition(body, {
                 x: point.x + (dx * cos - dy * sin),
                 y: point.y + (dx * sin + dy * cos)
-            });
+            }, updateVelocity);
 
-            Body.setAngle(body, body.angle + rotation);
+            Body.setAngle(body, body.angle + rotation, updateVelocity);
         }
     };
 
@@ -548,8 +743,13 @@ var Axes = require('../geometry/Axes');
 
         point = point || body.position;
 
+        var wasFixedRotation = (body.inertia === Infinity) ? true : false;
+
         for (var i = 0; i < body.parts.length; i++) {
             var part = body.parts[i];
+
+            part.scale.x = scaleX;
+            part.scale.y = scaleY;
 
             // scale vertices
             Vertices.scale(part.vertices, scaleX, scaleY, point);
@@ -588,13 +788,18 @@ var Axes = require('../geometry/Axes');
         }
 
         // handle circles
-        if (body.circleRadius) { 
+        if (body.circleRadius) {
             if (scaleX === scaleY) {
                 body.circleRadius *= scaleX;
             } else {
                 // body is no longer a circle
                 body.circleRadius = null;
             }
+        }
+
+        if (wasFixedRotation)
+        {
+            Body.setInertia(body, Infinity);
         }
     };
 
@@ -603,25 +808,26 @@ var Axes = require('../geometry/Axes');
      * @method update
      * @param {body} body
      * @param {number} deltaTime
-     * @param {number} timeScale
-     * @param {number} correction
      */
-    Body.update = function(body, deltaTime, timeScale, correction) {
-        var deltaTimeSquared = Math.pow(deltaTime * timeScale * body.timeScale, 2);
+    Body.update = function(body, deltaTime) {
+        deltaTime = (typeof deltaTime !== 'undefined' ? deltaTime : (1000 / 60)) * body.timeScale;
+        var deltaTimeSquared = deltaTime * deltaTime,
+            correction = Body._timeCorrection ? deltaTime / (body.deltaTime || deltaTime) : 1;
 
         // from the previous step
-        var frictionAir = 1 - body.frictionAir * timeScale * body.timeScale,
-            velocityPrevX = body.position.x - body.positionPrev.x,
-            velocityPrevY = body.position.y - body.positionPrev.y;
+        var frictionAir = 1 - body.frictionAir * (deltaTime / Common._baseDelta),
+            velocityPrevX = (body.position.x - body.positionPrev.x) * correction,
+            velocityPrevY = (body.position.y - body.positionPrev.y) * correction;
 
         // update velocity with Verlet integration
-        body.velocity.x = (velocityPrevX * frictionAir * correction) + (body.force.x / body.mass) * deltaTimeSquared;
-        body.velocity.y = (velocityPrevY * frictionAir * correction) + (body.force.y / body.mass) * deltaTimeSquared;
+        body.velocity.x = (velocityPrevX * frictionAir) + (body.force.x / body.mass) * deltaTimeSquared;
+        body.velocity.y = (velocityPrevY * frictionAir) + (body.force.y / body.mass) * deltaTimeSquared;
 
         body.positionPrev.x = body.position.x;
         body.positionPrev.y = body.position.y;
         body.position.x += body.velocity.x;
         body.position.y += body.velocity.y;
+        body.deltaTime = deltaTime;
 
         // update angular velocity with Verlet integration
         body.angularVelocity = ((body.angle - body.anglePrev) * frictionAir * correction) + (body.torque / body.inertia) * deltaTimeSquared;
@@ -637,7 +843,7 @@ var Axes = require('../geometry/Axes');
             var part = body.parts[i];
 
             Vertices.translate(part.vertices, body.velocity);
-            
+
             if (i > 0) {
                 part.position.x += body.velocity.x;
                 part.position.y += body.velocity.y;
@@ -656,6 +862,23 @@ var Axes = require('../geometry/Axes');
     };
 
     /**
+     * Updates properties `body.velocity`, `body.speed`, `body.angularVelocity` and `body.angularSpeed` which are normalised in relation to `Body._baseDelta`.
+     * @method updateVelocities
+     * @param {body} body
+     */
+    Body.updateVelocities = function(body) {
+        var timeScale = Body._baseDelta / body.deltaTime,
+            bodyVelocity = body.velocity;
+
+        bodyVelocity.x = (body.position.x - body.positionPrev.x) * timeScale;
+        bodyVelocity.y = (body.position.y - body.positionPrev.y) * timeScale;
+        body.speed = Math.sqrt((bodyVelocity.x * bodyVelocity.x) + (bodyVelocity.y * bodyVelocity.y));
+
+        body.angularVelocity = (body.angle - body.anglePrev) * timeScale;
+        body.angularSpeed = Math.abs(body.angularVelocity);
+    };
+
+    /**
      * Applies a force to a body from a given world-space position, including resulting torque.
      * @method applyForce
      * @param {body} body
@@ -663,9 +886,9 @@ var Axes = require('../geometry/Axes');
      * @param {vector} force
      */
     Body.applyForce = function(body, position, force) {
+        var offset = { x: position.x - body.position.x, y: position.y - body.position.y };
         body.force.x += force.x;
         body.force.y += force.y;
-        var offset = { x: position.x - body.position.x, y: position.y - body.position.y };
         body.torque += offset.x * force.y - offset.y * force.x;
     };
 
@@ -702,6 +925,25 @@ var Axes = require('../geometry/Axes');
         properties.centre = Vector.div(properties.centre, properties.mass);
 
         return properties;
+    };
+
+    /**
+     * Wraps the `body` position such that it always stays within the given bounds.
+     * Upon crossing a boundary the body will appear on the opposite side of the bounds,
+     * while maintaining its velocity.
+     * @function wrap
+     * @param {body} body The body to wrap.
+     * @param {Matter.Bounds} bounds The bounds to wrap the body inside.
+     * @returns {?Matter.Vector} The translation vector that was applied (only if wrapping was required).
+     */
+    Body.wrap = function(body, bounds) {
+        var translation = Bounds.wrap(body.bounds, bounds);
+
+        if (translation) {
+            Body.translate(body, translation);
+        }
+
+        return translation;
     };
 
     /*
@@ -761,7 +1003,7 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
-     * An array of bodies that make up this body. 
+     * An array of bodies that make up this body.
      * The first body in the array must always be a self reference to the current body instance.
      * All bodies in the `parts` array together form a single rigid compound body.
      * Parts are allowed to overlap, have gaps or holes or even form concave bodies.
@@ -789,6 +1031,21 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
+     * An object storing axis-aligned bounding boxes (AABB).
+     *
+     * @property wrapBounds
+     * @type {}
+     */
+
+    /**
+     * An array of callback functions that will be called automatically
+     * for every pair of bodies, on every engine update.
+     *
+     * @property attractors
+     * @type Function[]
+     */
+
+    /**
      * A `Number` specifying the angle of the body, in radians.
      *
      * @property angle
@@ -803,7 +1060,7 @@ var Axes = require('../geometry/Axes');
      *     [{ x: 0, y: 0 }, { x: 25, y: 50 }, { x: 50, y: 0 }]
      *
      * When passed via `Body.create`, the vertices are translated relative to `body.position` (i.e. world-space, and constantly updated by `Body.update` during simulation).
-     * The `Vector` objects are also augmented with additional properties required for efficient collision detection. 
+     * The `Vector` objects are also augmented with additional properties required for efficient collision detection.
      *
      * Other properties such as `inertia` and `bounds` are automatically calculated from the passed vertices (unless provided via `options`).
      * Concave hulls are not currently supported. The module `Matter.Vertices` contains useful methods for working with vertices.
@@ -818,6 +1075,14 @@ var Axes = require('../geometry/Axes');
      * @property position
      * @type vector
      * @default { x: 0, y: 0 }
+     */
+
+    /**
+     * A `Vector` that holds the current scale values as set by `Body.setScale`.
+     *
+     * @property scale
+     * @type vector
+     * @default { x: 1, y: 1 }
      */
 
     /**
@@ -855,7 +1120,7 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
-     * A `Vector` that _measures_ the current velocity of the body after the last `Body.update`. It is read-only. 
+     * A `Vector` that _measures_ the current velocity of the body after the last `Body.update`. It is read-only.
      * If you need to modify a body's velocity directly, you should either apply a force or simply change the body's `position` (as the engine uses position-Verlet integration).
      *
      * @readOnly
@@ -865,7 +1130,7 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
-     * A `Number` that _measures_ the current angular velocity of the body after the last `Body.update`. It is read-only. 
+     * A `Number` that _measures_ the current angular velocity of the body after the last `Body.update`. It is read-only.
      * If you need to modify a body's angular velocity directly, you should apply a torque or simply change the body's `angle` (as the engine uses position-Verlet integration).
      *
      * @readOnly
@@ -963,7 +1228,7 @@ var Axes = require('../geometry/Axes');
 
     /**
      * A `Number` that defines the restitution (elasticity) of the body. The value is always positive and is in the range `(0, 1)`.
-     * A value of `0` means collisions may be perfectly inelastic and no bouncing may occur. 
+     * A value of `0` means collisions may be perfectly inelastic and no bouncing may occur.
      * A value of `0.8` means the body may bounce back with approximately 80% of its kinetic energy.
      * Note that collision response is based on _pairs_ of bodies, and that `restitution` values are _combined_ with the following formula:
      *
@@ -979,7 +1244,7 @@ var Axes = require('../geometry/Axes');
      * A value of `0` means that the body may slide indefinitely.
      * A value of `1` means the body may come to a stop almost instantly after a force is applied.
      *
-     * The effects of the value may be non-linear. 
+     * The effects of the value may be non-linear.
      * High values may be unstable depending on the body.
      * The engine uses a Coulomb friction model including static and kinetic friction.
      * Note that collision response is based on _pairs_ of bodies, and that `friction` values are _combined_ with the following formula:
@@ -992,7 +1257,7 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
-     * A `Number` that defines the static friction of the body (in the Coulomb friction model). 
+     * A `Number` that defines the static friction of the body (in the Coulomb friction model).
      * A value of `0` means the body will never 'stick' when it is nearly stationary and only dynamic `friction` is used.
      * The higher the value (e.g. `10`), the more force it will take to initially get the body moving when nearly stationary.
      * This value is multiplied with the `friction` property to make it easier to change `friction` and maintain an appropriate amount of static friction.
@@ -1003,10 +1268,10 @@ var Axes = require('../geometry/Axes');
      */
 
     /**
-     * A `Number` that defines the air friction of the body (air resistance). 
+     * A `Number` that defines the air friction of the body (air resistance).
      * A value of `0` means the body will never slow as it moves through space.
      * The higher the value, the faster a body slows when moving through space.
-     * The effects of the value are non-linear. 
+     * The effects of the value are non-linear.
      *
      * @property frictionAir
      * @type number
@@ -1116,29 +1381,6 @@ var Axes = require('../geometry/Axes');
      * @type object
      */
 
-    /**
-     * An `String` that defines the path to the image to use as the sprite texture, if any.
-     *
-     * @property render.sprite.texture
-     * @type string
-     */
-     
-    /**
-     * A `Number` that defines the scaling in the x-axis for the sprite, if any.
-     *
-     * @property render.sprite.xScale
-     * @type number
-     * @default 1
-     */
-
-    /**
-     * A `Number` that defines the scaling in the y-axis for the sprite, if any.
-     *
-     * @property render.sprite.yScale
-     * @type number
-     * @default 1
-     */
-
      /**
       * A `Number` that defines the offset in the x-axis for the sprite (normalised by texture width).
       *
@@ -1156,30 +1398,38 @@ var Axes = require('../geometry/Axes');
       */
 
     /**
-     * A `Number` that defines the line width to use when rendering the body outline (if a sprite is not defined).
-     * A value of `0` means no outline will be rendered.
+     * A hex color value that defines the fill color to use when rendering the body.
      *
-     * @property render.lineWidth
+     * @property render.fillColor
      * @type number
-     * @default 0
      */
 
     /**
-     * A `String` that defines the fill style to use when rendering the body (if a sprite is not defined).
-     * It is the same as when using a canvas, so it accepts CSS style property values.
+     * A value that defines the fill opacity to use when rendering the body.
      *
-     * @property render.fillStyle
-     * @type string
-     * @default a random colour
+     * @property render.fillOpacity
+     * @type number
+     */
+
+     /**
+     * A hex color value that defines the line color to use when rendering the body.
+     *
+     * @property render.lineColor
+     * @type number
      */
 
     /**
-     * A `String` that defines the stroke style to use when rendering the body outline (if a sprite is not defined).
-     * It is the same as when using a canvas, so it accepts CSS style property values.
+     * A value that defines the line opacity to use when rendering the body.
      *
-     * @property render.strokeStyle
-     * @type string
-     * @default a random colour
+     * @property render.lineOpacity
+     * @type number
+     */
+
+     /**
+     * A `Number` that defines the line width to use when rendering the body outline.
+     *
+     * @property render.lineThickness
+     * @type number
      */
 
     /**
@@ -1190,13 +1440,13 @@ var Axes = require('../geometry/Axes');
      * @property axes
      * @type vector[]
      */
-     
+
     /**
      * A `Number` that _measures_ the area of the body's convex hull, calculated at creation by `Body.create`.
      *
      * @property area
      * @type string
-     * @default 
+     * @default
      */
 
     /**
@@ -1205,6 +1455,92 @@ var Axes = require('../geometry/Axes');
      *
      * @property bounds
      * @type bounds
+     */
+
+    /**
+     * A reference to the Phaser Game Object this body belongs to, if any.
+     *
+     * @property gameObject
+     * @type Phaser.GameObjects.GameObject
+     */
+
+    /**
+     * The center of mass of the Body.
+     *
+     * @property centerOfMass
+     * @type vector
+     * @default { x: 0, y: 0 }
+     */
+
+    /**
+     * The center of the body in pixel values.
+     * Used by Phaser for texture aligment.
+     *
+     * @property centerOffset
+     * @type vector
+     * @default { x: 0, y: 0 }
+     */
+
+    /**
+     * Will this Body ignore World gravity during the Engine update?
+     *
+     * @property ignoreGravity
+     * @type boolean
+     * @default false
+     */
+
+    /**
+     * Scale the influence of World gravity when applied to this body.
+     *
+     * @property gravityScale
+     * @type vector
+     * @default { x: 1, y: 1 }
+     */
+
+     /**
+     * Will this Body ignore Phaser Pointer input events?
+     *
+     * @property ignorePointer
+     * @type boolean
+     * @default false
+     */
+
+    /**
+     * A callback that is invoked when this Body starts colliding with any other Body.
+     *
+     * You can register callbacks by providing a function of type `( pair: Matter.Pair) => void`.
+     *
+     * @property onCollideCallback
+     * @type function
+     * @default null
+     */
+
+    /**
+     * A callback that is invoked when this Body stops colliding with any other Body.
+     *
+     * You can register callbacks by providing a function of type `( pair: Matter.Pair) => void`.
+     *
+     * @property onCollideEndCallback
+     * @type function
+     * @default null
+     */
+
+    /**
+     * A callback that is invoked for the duration that this Body is colliding with any other Body.
+     *
+     * You can register callbacks by providing a function of type `( pair: Matter.Pair) => void`.
+     *
+     * @property onCollideActiveCallback
+     * @type function
+     * @default null
+     */
+
+    /**
+     * A collision callback dictionary used by the `Body.setOnCollideWith` function.
+     *
+     * @property onCollideWith
+     * @type object
+     * @default null
      */
 
 })();

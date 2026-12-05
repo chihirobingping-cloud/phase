@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Clone = require('../../utils/object/Clone');
@@ -16,7 +16,7 @@ var Clone = require('../../utils/object/Clone');
  * @since 3.0.0
  *
  * @param {Phaser.Textures.Texture} texture - The Texture to add the Frames to.
- * @param {integer} sourceIndex - The index of the TextureSource.
+ * @param {number} sourceIndex - The index of the TextureSource.
  * @param {object} json - The JSON data.
  *
  * @return {Phaser.Textures.Texture} The Texture modified by this parser.
@@ -47,6 +47,13 @@ var JSONArray = function (texture, sourceIndex, json)
         //  The frame values are the exact coordinates to cut the frame out of the atlas from
         newFrame = texture.add(src.filename, sourceIndex, src.frame.x, src.frame.y, src.frame.w, src.frame.h);
 
+        if (!newFrame)
+        {
+            console.warn('Invalid atlas json, frame already exists: ' + src.filename);
+
+            continue;
+        }
+
         //  These are the original (non-trimmed) sprite values
         if (src.trimmed)
         {
@@ -66,11 +73,23 @@ var JSONArray = function (texture, sourceIndex, json)
             newFrame.updateUVsInverted();
         }
 
-        if (src.anchor)
+        var pivot = src.anchor || src.pivot;
+
+        if (pivot)
         {
             newFrame.customPivot = true;
-            newFrame.pivotX = src.anchor.x;
-            newFrame.pivotY = src.anchor.y;
+            newFrame.pivotX = pivot.x;
+            newFrame.pivotY = pivot.y;
+        }
+
+        if (src.scale9Borders)
+        {
+            newFrame.setScale9(
+                src.scale9Borders.x,
+                src.scale9Borders.y,
+                src.scale9Borders.w,
+                src.scale9Borders.h
+            );
         }
 
         //  Copy over any extra data

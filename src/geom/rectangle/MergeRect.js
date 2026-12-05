@@ -1,11 +1,8 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
-
-//  Merges source rectangle into target rectangle and returns target
-//  Neither rect should have negative widths or heights
 
 /**
  * Merges the source rectangle into the target rectangle and returns the target.

@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var BlendModes = require('../../renderer/BlendModes');
@@ -94,7 +94,7 @@ var Zone = new Class({
          * display lists without causing a batch flush.
          *
          * @name Phaser.GameObjects.Zone#blendMode
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.blendMode = BlendModes.NORMAL;
@@ -156,7 +156,7 @@ var Zone = new Class({
      * @param {number} height - The height of this Game Object.
      * @param {boolean} [resizeInput=true] - If this Zone has a Rectangle for a hit area this argument will resize the hit area as well.
      *
-     * @return {Phaser.GameObjects.Zone} This Game Object.
+     * @return {this} This Game Object.
      */
     setSize: function (width, height, resizeInput)
     {
@@ -165,10 +165,14 @@ var Zone = new Class({
         this.width = width;
         this.height = height;
 
-        if (resizeInput && this.input && this.input.hitArea instanceof Rectangle)
+        this.updateDisplayOrigin();
+
+        var input = this.input;
+
+        if (resizeInput && input && !input.customHitArea)
         {
-            this.input.hitArea.width = width;
-            this.input.hitArea.height = height;
+            input.hitArea.width = width;
+            input.hitArea.height = height;
         }
 
         return this;
@@ -184,7 +188,7 @@ var Zone = new Class({
      * @param {number} width - The width of this Game Object.
      * @param {number} height - The height of this Game Object.
      *
-     * @return {Phaser.GameObjects.Zone} This Game Object.
+     * @return {this} This Game Object.
      */
     setDisplaySize: function (width, height)
     {
@@ -203,7 +207,7 @@ var Zone = new Class({
      *
      * @param {number} radius - The radius of the Circle that will form the Drop Zone.
      *
-     * @return {Phaser.GameObjects.Zone} This Game Object.
+     * @return {this} This Game Object.
      */
     setCircleDropZone: function (radius)
     {
@@ -220,7 +224,7 @@ var Zone = new Class({
      * @param {number} width - The width of the rectangle drop zone.
      * @param {number} height - The height of the rectangle drop zone.
      *
-     * @return {Phaser.GameObjects.Zone} This Game Object.
+     * @return {this} This Game Object.
      */
     setRectangleDropZone: function (width, height)
     {
@@ -233,20 +237,16 @@ var Zone = new Class({
      * @method Phaser.GameObjects.Zone#setDropZone
      * @since 3.0.0
      *
-     * @param {object} shape - A Geometry shape instance, such as Phaser.Geom.Ellipse, or your own custom shape.
-     * @param {Phaser.Input.Types.HitAreaCallback} callback - A function that will return `true` if the given x/y coords it is sent are within the shape.
+     * @param {object} [hitArea] - A Geometry shape instance, such as Phaser.Geom.Ellipse, or your own custom shape. If not given it will try to create a Rectangle based on the size of this zone.
+     * @param {Phaser.Types.Input.HitAreaCallback} [hitAreaCallback] - A function that will return `true` if the given x/y coords it is sent are within the shape. If you provide a shape you must also provide a callback.
      *
-     * @return {Phaser.GameObjects.Zone} This Game Object.
+     * @return {this} This Game Object.
      */
-    setDropZone: function (shape, callback)
+    setDropZone: function (hitArea, hitAreaCallback)
     {
-        if (shape === undefined)
+        if (!this.input)
         {
-            this.setRectangleDropZone(this.width, this.height);
-        }
-        else if (!this.input)
-        {
-            this.setInteractive(shape, callback, true);
+            this.setInteractive(hitArea, hitAreaCallback, true);
         }
 
         return this;
@@ -263,7 +263,7 @@ var Zone = new Class({
     setAlpha: function ()
     {
     },
-    
+
     /**
      * A NOOP method so you can pass a Zone to a Container in Canvas.
      * Calling this method will do nothing. It is intentionally empty.
@@ -281,10 +281,16 @@ var Zone = new Class({
      *
      * @method Phaser.GameObjects.Zone#renderCanvas
      * @private
-     * @since 3.0.0
+     * @since 3.53.0
+     *
+     * @param {Phaser.Renderer.Canvas.CanvasRenderer} renderer - A reference to the current active Canvas renderer.
+     * @param {Phaser.GameObjects.Image} src - The Game Object being rendered in this call.
+     * @param {Phaser.Cameras.Scene2D.Camera} camera - The Camera that is rendering the Game Object.
+     * @param {Phaser.GameObjects.Components.TransformMatrix} parentMatrix - This transform matrix is defined if the game object is nested
      */
-    renderCanvas: function ()
+    renderCanvas: function (renderer, src, camera)
     {
+        camera.addToRenderList(src);
     },
 
     /**
@@ -292,10 +298,16 @@ var Zone = new Class({
      *
      * @method Phaser.GameObjects.Zone#renderWebGL
      * @private
-     * @since 3.0.0
+     * @since 3.53.0
+     *
+     * @param {Phaser.Renderer.WebGL.WebGLRenderer} renderer - A reference to the current active WebGL renderer.
+     * @param {Phaser.GameObjects.Image} src - The Game Object being rendered in this call.
+     * @param {Phaser.Cameras.Scene2D.Camera} camera - The Camera that is rendering the Game Object.
+     * @param {Phaser.GameObjects.Components.TransformMatrix} parentMatrix - This transform matrix is defined if the game object is nested
      */
-    renderWebGL: function ()
+    renderWebGL: function (renderer, src, camera)
     {
+        camera.addToRenderList(src);
     }
 
 });

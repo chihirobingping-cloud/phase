@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 //  Based on the three.js Curve classes created by [zz85](http://www.lab4games.net/zz85/blog)
@@ -11,8 +11,6 @@ var Curve = require('./Curve');
 var FromPoints = require('../geom/rectangle/FromPoints');
 var Rectangle = require('../geom/rectangle/Rectangle');
 var Vector2 = require('../math/Vector2');
-
-var tmpVec2 = new Vector2();
 
 /**
  * @classdesc
@@ -61,6 +59,18 @@ var LineCurve = new Class({
          * @since 3.0.0
          */
         this.p1 = p1;
+
+        //  Override default Curve.arcLengthDivisions
+
+        /**
+         * The quantity of arc length divisions within the curve.
+         *
+         * @name Phaser.Curves.Line#arcLengthDivisions
+         * @type {number}
+         * @default 1
+         * @since 3.0.0
+         */
+        this.arcLengthDivisions = 1;
     },
 
     /**
@@ -170,16 +180,55 @@ var LineCurve = new Class({
      *
      * @method Phaser.Curves.Line#getTangent
      * @since 3.0.0
-     * 
+     *
      * @generic {Phaser.Math.Vector2} O - [out,$return]
+     *
+     * @param {number} [t] - The relative position on the line, [0..1].
+     * @param {Phaser.Math.Vector2} [out] - A vector to store the result in.
      *
      * @return {Phaser.Math.Vector2} The tangent vector.
      */
-    getTangent: function ()
+    getTangent: function (t, out)
     {
-        var tangent = tmpVec2.copy(this.p1).subtract(this.p0);
+        if (out === undefined) { out = new Vector2(); }
 
-        return tangent.normalize();
+        out.copy(this.p1).subtract(this.p0).normalize();
+
+        return out;
+    },
+
+    /**
+     * Given u ( 0 .. 1 ), get a t to find p. This gives you points which are equidistant.
+     *
+     * @method Phaser.Curves.Line#getUtoTmapping
+     * @since 3.0.0
+     *
+     * @param {number} u - A float between 0 and 1.
+     * @param {number} distance - The distance, in pixels.
+     * @param {number} [divisions] - Optional amount of divisions.
+     *
+     * @return {number} The equidistant value.
+     */
+    getUtoTmapping: function (u, distance, divisions)
+    {
+        var t;
+
+        if (distance)
+        {
+            var arcLengths = this.getLengths(divisions);
+            var lineLength = arcLengths[arcLengths.length - 1];
+
+            //  Cannot overshoot the curve
+            var targetLineLength = Math.min(distance, lineLength);
+
+            t = targetLineLength / lineLength;
+        }
+        else
+        {
+            t = u;
+        }
+
+        return t;
     },
 
     //  Override default Curve.draw because this is better than calling getPoints on a line!
@@ -213,7 +262,7 @@ var LineCurve = new Class({
      * @method Phaser.Curves.Line#toJSON
      * @since 3.0.0
      *
-     * @return {Phaser.Curves.Types.JSONCurve} The JSON object containing this curve data.
+     * @return {Phaser.Types.Curves.JSONCurve} The JSON object containing this curve data.
      */
     toJSON: function ()
     {
@@ -234,7 +283,7 @@ var LineCurve = new Class({
  * @function Phaser.Curves.Line.fromJSON
  * @since 3.0.0
  *
- * @param {Phaser.Curves.Types.JSONCurve} data - The JSON object containing this curve data.
+ * @param {Phaser.Types.Curves.JSONCurve} data - The JSON object containing this curve data.
  *
  * @return {Phaser.Curves.Line} A new LineCurve object.
  */

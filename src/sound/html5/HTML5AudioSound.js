@@ -1,13 +1,14 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
+ * @author       Richard Davey <rich@phaser.io>
  * @author       Pavle Goloskokovic <pgoloskokovic@gmail.com> (http://prunegames.com)
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var BaseSound = require('../BaseSound');
 var Class = require('../../utils/Class');
 var Events = require('../events');
+var Clamp = require('../../math/Clamp');
 
 /**
  * @classdesc
@@ -21,7 +22,7 @@ var Events = require('../events');
  *
  * @param {Phaser.Sound.HTML5AudioSoundManager} manager - Reference to the current sound manager instance.
  * @param {string} key - Asset key for the sound.
- * @param {Phaser.Sound.Types.SoundConfig} [config={}] - An optional config object containing default sound settings.
+ * @param {Phaser.Types.Sound.SoundConfig} [config={}] - An optional config object containing default sound settings.
  */
 var HTML5AudioSound = new Class({
 
@@ -35,21 +36,18 @@ var HTML5AudioSound = new Class({
 
         /**
          * An array containing all HTML5 Audio tags that could be used for individual
-         * sound's playback. Number of instances depends on the config value passed
-         * to the Loader#audio method call, default is 1.
+         * sound playback. Number of instances depends on the config value passed
+         * to the `Loader#audio` method call, default is 1.
          *
          * @name Phaser.Sound.HTML5AudioSound#tags
          * @type {HTMLAudioElement[]}
-         * @private
          * @since 3.0.0
          */
         this.tags = manager.game.cache.audio.get(key);
 
         if (!this.tags)
         {
-            // eslint-disable-next-line no-console
-            console.warn('Audio cache entry missing: ' + key);
-            return;
+            throw new Error('No cached audio asset with key "' + key);
         }
 
         /**
@@ -57,7 +55,6 @@ var HTML5AudioSound = new Class({
          *
          * @name Phaser.Sound.HTML5AudioSound#audio
          * @type {HTMLAudioElement}
-         * @private
          * @default null
          * @since 3.0.0
          */
@@ -70,7 +67,6 @@ var HTML5AudioSound = new Class({
          *
          * @name Phaser.Sound.HTML5AudioSound#startTime
          * @type {number}
-         * @private
          * @default 0
          * @since 3.0.0
          */
@@ -82,7 +78,6 @@ var HTML5AudioSound = new Class({
          *
          * @name Phaser.Sound.HTML5AudioSound#previousTime
          * @type {number}
-         * @private
          * @default 0
          * @since 3.0.0
          */
@@ -97,15 +92,20 @@ var HTML5AudioSound = new Class({
 
     /**
      * Play this sound, or a marked section of it.
+     *
      * It always plays the sound from the start. If you want to start playback from a specific time
      * you can set 'seek' setting of the config object, provided to this call, to that value.
+     *
+     * If you want to play the same sound simultaneously, then you need to create another instance
+     * of it and play that Sound. For HTML5 Audio this also requires creating multiple audio instances
+     * when loading the audio files.
      *
      * @method Phaser.Sound.HTML5AudioSound#play
      * @fires Phaser.Sound.Events#PLAY
      * @since 3.0.0
      *
-     * @param {string} [markerName=''] - If you want to play a marker then provide the marker name here, otherwise omit it to play the full sound.
-     * @param {Phaser.Sound.Types.SoundConfig} [config] - Optional sound config object to be applied to this marker or entire sound if no marker name is provided. It gets memorized for future plays of current section of the sound.
+     * @param {(string|Phaser.Types.Sound.SoundConfig)} [markerName=''] - If you want to play a marker then provide the marker name here. Alternatively, this parameter can be a SoundConfig object.
+     * @param {Phaser.Types.Sound.SoundConfig} [config] - Optional sound config object to be applied to this marker or entire sound if no marker name is provided. It gets memorized for future plays of current section of the sound.
      *
      * @return {boolean} Whether the sound started playing successfully.
      */
@@ -235,10 +235,9 @@ var HTML5AudioSound = new Class({
     },
 
     /**
-     * Used internally to do what the name says.
+     * This method is used internally to pick and play the next available audio tag.
      *
      * @method Phaser.Sound.HTML5AudioSound#pickAndPlayAudioTag
-     * @private
      * @since 3.0.0
      *
      * @return {boolean} Whether the sound was assigned an audio tag successfully.
@@ -248,6 +247,7 @@ var HTML5AudioSound = new Class({
         if (!this.pickAudioTag())
         {
             this.reset();
+
             return false;
         }
 
@@ -291,7 +291,6 @@ var HTML5AudioSound = new Class({
      * does nothing.
      *
      * @method Phaser.Sound.HTML5AudioSound#pickAudioTag
-     * @private
      * @since 3.0.0
      *
      * @return {boolean} Whether the sound was assigned an audio tag successfully.
@@ -357,7 +356,6 @@ var HTML5AudioSound = new Class({
      * thrown from rejected Promise returned from play method call.
      *
      * @method Phaser.Sound.HTML5AudioSound#playCatchPromise
-     * @private
      * @since 3.0.0
      */
     playCatchPromise: function ()
@@ -375,19 +373,22 @@ var HTML5AudioSound = new Class({
     },
 
     /**
-     * Used internally to do what the name says.
+     * This method is used internally to stop and release the current audio tag.
      *
      * @method Phaser.Sound.HTML5AudioSound#stopAndReleaseAudioTag
-     * @private
      * @since 3.0.0
      */
     stopAndReleaseAudioTag: function ()
     {
-        this.audio.pause();
-        this.audio.dataset.used = 'false';
-        this.audio = null;
         this.startTime = 0;
         this.previousTime = 0;
+
+        if (this.audio)
+        {
+            this.audio.pause();
+            this.audio.dataset.used = 'false';
+            this.audio = null;
+        }
     },
 
     /**
@@ -395,7 +396,6 @@ var HTML5AudioSound = new Class({
      * or when hijacking audio tag from another sound.
      *
      * @method Phaser.Sound.HTML5AudioSound#reset
-     * @private
      * @since 3.0.0
      */
     reset: function ()
@@ -407,8 +407,7 @@ var HTML5AudioSound = new Class({
      * Method used internally by sound manager for pausing sound if
      * Phaser.Sound.HTML5AudioSoundManager#pauseOnBlur is set to true.
      *
-     * @method Phaser.Sound.HTML5AudioSoundManager#onBlur
-     * @private
+     * @method Phaser.Sound.HTML5AudioSound#onBlur
      * @since 3.0.0
      */
     onBlur: function ()
@@ -428,7 +427,6 @@ var HTML5AudioSound = new Class({
      * Phaser.Sound.HTML5AudioSoundManager#pauseOnBlur is set to true.
      *
      * @method Phaser.Sound.HTML5AudioSound#onFocus
-     * @private
      * @since 3.0.0
      */
     onFocus: function ()
@@ -444,14 +442,11 @@ var HTML5AudioSound = new Class({
      * @method Phaser.Sound.HTML5AudioSound#update
      * @fires Phaser.Sound.Events#COMPLETE
      * @fires Phaser.Sound.Events#LOOPED
-     * @protected
      * @since 3.0.0
      *
      * @param {number} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
-     * @param {number} delta - The delta time elapsed since the last frame.
      */
-    // eslint-disable-next-line no-unused-vars
-    update: function (time, delta)
+    update: function (time)
     {
         if (!this.isPlaying)
         {
@@ -529,10 +524,9 @@ var HTML5AudioSound = new Class({
     },
 
     /**
-     * Method used internally to determine mute setting of the sound.
+     * This method is used internally to update the mute setting of this sound.
      *
      * @method Phaser.Sound.HTML5AudioSound#updateMute
-     * @private
      * @since 3.0.0
      */
     updateMute: function ()
@@ -544,25 +538,23 @@ var HTML5AudioSound = new Class({
     },
 
     /**
-     * Method used internally to calculate total volume of the sound.
+     * This method is used internally to update the volume of this sound.
      *
      * @method Phaser.Sound.HTML5AudioSound#updateVolume
-     * @private
      * @since 3.0.0
      */
     updateVolume: function ()
     {
         if (this.audio)
         {
-            this.audio.volume = this.currentConfig.volume * this.manager.volume;
+            this.audio.volume = Clamp(this.currentConfig.volume * this.manager.volume, 0, 1);
         }
     },
 
     /**
-     * Method used internally to calculate total playback rate of the sound.
+     * This method is used internally to update the playback rate of this sound.
      *
      * @method Phaser.Sound.HTML5AudioSound#calculateRate
-     * @protected
      * @since 3.0.0
      */
     calculateRate: function ()
@@ -578,7 +570,7 @@ var HTML5AudioSound = new Class({
     /**
      * Boolean indicating whether the sound is muted or not.
      * Gets or sets the muted state of this sound.
-     * 
+     *
      * @name Phaser.Sound.HTML5AudioSound#mute
      * @type {boolean}
      * @default false
@@ -616,7 +608,7 @@ var HTML5AudioSound = new Class({
      *
      * @param {boolean} value - `true` to mute this sound, `false` to unmute it.
      *
-     * @return {Phaser.Sound.HTML5AudioSound} This Sound instance.
+     * @return {this} This Sound instance.
      */
     setMute: function (value)
     {
@@ -627,7 +619,7 @@ var HTML5AudioSound = new Class({
 
     /**
      * Gets or sets the volume of this sound, a value between 0 (silence) and 1 (full volume).
-     * 
+     *
      * @name Phaser.Sound.HTML5AudioSound#volume
      * @type {number}
      * @default 1
@@ -665,7 +657,7 @@ var HTML5AudioSound = new Class({
      *
      * @param {number} value - The volume of the sound.
      *
-     * @return {Phaser.Sound.HTML5AudioSound} This Sound instance.
+     * @return {this} This Sound instance.
      */
     setVolume: function (value)
     {
@@ -712,7 +704,7 @@ var HTML5AudioSound = new Class({
 
     /**
      * Sets the playback rate of this Sound.
-     * 
+     *
      * For example, a value of 1.0 plays the audio at full speed, 0.5 plays the audio at half speed
      * and 2.0 doubles the audios playback speed.
      *
@@ -722,7 +714,7 @@ var HTML5AudioSound = new Class({
      *
      * @param {number} value - The playback rate at of this Sound.
      *
-     * @return {Phaser.Sound.HTML5AudioSound} This Sound.
+     * @return {this} This Sound instance.
      */
     setRate: function (value)
     {
@@ -776,7 +768,7 @@ var HTML5AudioSound = new Class({
      *
      * @param {number} value - The range of the value is -1200 to 1200, but we recommend setting it to [50](https://en.wikipedia.org/wiki/50_Cent).
      *
-     * @return {Phaser.Sound.HTML5AudioSound} This Sound.
+     * @return {this} This Sound instance.
      */
     setDetune: function (value)
     {
@@ -790,7 +782,7 @@ var HTML5AudioSound = new Class({
      * Setting it to a specific value moves current playback to that position.
      * The value given is clamped to the range 0 to current marker duration.
      * Setting seek of a stopped sound has no effect.
-     * 
+     *
      * @name Phaser.Sound.HTML5AudioSound#seek
      * @type {number}
      * @fires Phaser.Sound.Events#SEEK
@@ -854,7 +846,7 @@ var HTML5AudioSound = new Class({
      *
      * @param {number} value - The point in the sound to seek to.
      *
-     * @return {Phaser.Sound.HTML5AudioSound} This Sound instance.
+     * @return {this} This Sound instance.
      */
     setSeek: function (value)
     {
@@ -865,7 +857,7 @@ var HTML5AudioSound = new Class({
 
     /**
      * Flag indicating whether or not the sound or current sound marker will loop.
-     * 
+     *
      * @name Phaser.Sound.HTML5AudioSound#loop
      * @type {boolean}
      * @default false
@@ -912,6 +904,52 @@ var HTML5AudioSound = new Class({
     setLoop: function (value)
     {
         this.loop = value;
+
+        return this;
+    },
+
+    /**
+     * Gets or sets the pan of this sound, a value between -1 (full left pan) and 1 (full right pan).
+     *
+     * Has no audible effect on HTML5 Audio Sound, but still generates the PAN Event.
+     *
+     * @name Phaser.Sound.HTML5AudioSound#pan
+     * @type {number}
+     * @default 0
+     * @fires Phaser.Sound.Events#PAN
+     * @since 3.50.0
+     */
+    pan: {
+
+        get: function ()
+        {
+            return this.currentConfig.pan;
+        },
+
+        set: function (value)
+        {
+            this.currentConfig.pan = value;
+
+            this.emit(Events.PAN, this, value);
+        }
+    },
+
+    /**
+     * Sets the pan of this sound, a value between -1 (full left pan) and 1 (full right pan).
+     *
+     * Has no audible effect on HTML5 Audio Sound, but still generates the PAN Event.
+     *
+     * @method Phaser.Sound.HTML5AudioSound#setPan
+     * @fires Phaser.Sound.Events#PAN
+     * @since 3.50.0
+     *
+     * @param {number} value - The pan of the sound. A value between -1 (full left pan) and 1 (full right pan).
+     *
+     * @return {this} This Sound instance.
+     */
+    setPan: function (value)
+    {
+        this.pan = value;
 
         return this;
     }

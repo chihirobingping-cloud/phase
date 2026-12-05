@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -27,7 +27,7 @@ var Settings = require('./Settings');
  * @since 3.0.0
  *
  * @param {Phaser.Scene} scene - The Scene that owns this Systems instance.
- * @param {(string|Phaser.Scenes.Types.SettingsConfig)} config - Scene specific configuration settings.
+ * @param {(string|Phaser.Types.Scenes.SettingsConfig)} config - Scene specific configuration settings.
  */
 var Systems = new Class({
 
@@ -78,7 +78,7 @@ var Systems = new Class({
          * The Scene Configuration object, as passed in when creating the Scene.
          *
          * @name Phaser.Scenes.Systems#config
-         * @type {(string|Phaser.Scenes.Types.SettingsConfig)}
+         * @type {(string|Phaser.Types.Scenes.SettingsConfig)}
          * @since 3.0.0
          */
         this.config = config;
@@ -87,7 +87,7 @@ var Systems = new Class({
          * The Scene Settings. This is the parsed output based on the Scene configuration.
          *
          * @name Phaser.Scenes.Systems#settings
-         * @type {Phaser.Scenes.Types.SettingsObject}
+         * @type {Phaser.Types.Scenes.SettingsObject}
          * @since 3.0.0
          */
         this.settings = Settings.create(config);
@@ -114,7 +114,7 @@ var Systems = new Class({
 
         /**
          * A reference to the global Animations Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.anims` property.
          *
          * @name Phaser.Scenes.Systems#anims
@@ -126,7 +126,7 @@ var Systems = new Class({
         /**
          * A reference to the global Cache. The Cache stores all files bought in to Phaser via
          * the Loader, with the exception of images. Images are stored in the Texture Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.cache` property.
          *
          * @name Phaser.Scenes.Systems#cache
@@ -137,7 +137,7 @@ var Systems = new Class({
 
         /**
          * A reference to the global Plugins Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.plugins` property.
          *
          * @name Phaser.Scenes.Systems#plugins
@@ -149,7 +149,7 @@ var Systems = new Class({
         /**
          * A reference to the global registry. This is a game-wide instance of the Data Manager, allowing
          * you to exchange data between Scenes via a universal and shared point.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.registry` property.
          *
          * @name Phaser.Scenes.Systems#registry
@@ -160,7 +160,7 @@ var Systems = new Class({
 
         /**
          * A reference to the global Scale Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.scale` property.
          *
          * @name Phaser.Scenes.Systems#scale
@@ -171,18 +171,18 @@ var Systems = new Class({
 
         /**
          * A reference to the global Sound Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.sound` property.
          *
          * @name Phaser.Scenes.Systems#sound
-         * @type {Phaser.Sound.BaseSoundManager}
+         * @type {(Phaser.Sound.NoAudioSoundManager|Phaser.Sound.HTML5AudioSoundManager|Phaser.Sound.WebAudioSoundManager)}
          * @since 3.0.0
          */
         this.sound;
 
         /**
          * A reference to the global Texture Manager.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.textures` property.
          *
          * @name Phaser.Scenes.Systems#textures
@@ -195,9 +195,9 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Game Object Factory.
-         * 
+         *
          * Use this to quickly and easily create new Game Object's.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.add` property.
          *
          * @name Phaser.Scenes.Systems#add
@@ -208,9 +208,9 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Camera Manager.
-         * 
+         *
          * Use this to manipulate and create Cameras for this specific Scene.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.cameras` property.
          *
          * @name Phaser.Scenes.Systems#cameras
@@ -221,9 +221,9 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Display List.
-         * 
+         *
          * Use this to organize the children contained in the display list.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.children` property.
          *
          * @name Phaser.Scenes.Systems#displayList
@@ -234,9 +234,9 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Event Manager.
-         * 
+         *
          * Use this to listen for Scene specific events, such as `pause` and `shutdown`.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.events` property.
          *
          * @name Phaser.Scenes.Systems#events
@@ -247,11 +247,11 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Game Object Creator.
-         * 
+         *
          * Use this to quickly and easily create new Game Object's. The difference between this and the
          * Game Object Factory, is that the Creator just creates and returns Game Object instances, it
          * doesn't then add them to the Display List or Update List.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.make` property.
          *
          * @name Phaser.Scenes.Systems#make
@@ -262,10 +262,10 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene Manager Plugin.
-         * 
+         *
          * Use this to manipulate both this and other Scene's in your game, for example to launch a parallel Scene,
          * or pause or resume a Scene, or switch from this Scene to another.
-         * 
+         *
          * In the default set-up you can access this from within a Scene via the `this.scene` property.
          *
          * @name Phaser.Scenes.Systems#scenePlugin
@@ -276,12 +276,12 @@ var Systems = new Class({
 
         /**
          * A reference to the Scene's Update List.
-         * 
+         *
          * Use this to organize the children contained in the update list.
-         * 
+         *
          * The Update List is responsible for managing children that need their `preUpdate` methods called,
          * in order to process so internal components, such as Sprites with Animations.
-         * 
+         *
          * In the default set-up there is no reference to this from within the Scene itself.
          *
          * @name Phaser.Scenes.Systems#updateList
@@ -341,31 +341,12 @@ var Systems = new Class({
     },
 
     /**
-     * Called by a plugin, it tells the System to install the plugin locally.
-     *
-     * @method Phaser.Scenes.Systems#install
-     * @private
-     * @since 3.0.0
-     *
-     * @param {array} plugin - An array of plugins to install into this Scene.
-     */
-    install: function (plugin)
-    {
-        if (!Array.isArray(plugin))
-        {
-            plugin = [ plugin ];
-        }
-
-        this.plugins.installLocal(this, plugin);
-    },
-
-    /**
      * A single game step. Called automatically by the Scene Manager as a result of a Request Animation
      * Frame or Set Timeout call to the main Game instance.
      *
      * @method Phaser.Scenes.Systems#step
      * @fires Phaser.Scenes.Events#PRE_UPDATE
-     * @fires Phaser.Scenes.Events#_UPDATE
+     * @fires Phaser.Scenes.Events#UPDATE
      * @fires Phaser.Scenes.Events#POST_UPDATE
      * @since 3.0.0
      *
@@ -374,13 +355,15 @@ var Systems = new Class({
      */
     step: function (time, delta)
     {
-        this.events.emit(Events.PRE_UPDATE, time, delta);
+        var events = this.events;
 
-        this.events.emit(Events.UPDATE, time, delta);
+        events.emit(Events.PRE_UPDATE, time, delta);
+
+        events.emit(Events.UPDATE, time, delta);
 
         this.sceneUpdate.call(this.scene, time, delta);
 
-        this.events.emit(Events.POST_UPDATE, time, delta);
+        events.emit(Events.POST_UPDATE, time, delta);
     },
 
     /**
@@ -388,6 +371,7 @@ var Systems = new Class({
      * Instructs the Scene to render itself via its Camera Manager to the renderer given.
      *
      * @method Phaser.Scenes.Systems#render
+     * @fires Phaser.Scenes.Events#PRE_RENDER
      * @fires Phaser.Scenes.Events#RENDER
      * @since 3.0.0
      *
@@ -398,6 +382,8 @@ var Systems = new Class({
         var displayList = this.displayList;
 
         displayList.depthSort();
+
+        this.events.emit(Events.PRE_RENDER, renderer);
 
         this.cameras.render(renderer, displayList);
 
@@ -428,23 +414,31 @@ var Systems = new Class({
 
     /**
      * Pause this Scene.
-     * A paused Scene still renders, it just doesn't run ANY of its update handlers or systems.
+     *
+     * A paused Scene still renders, it just doesn't run any of its update handlers or systems.
      *
      * @method Phaser.Scenes.Systems#pause
      * @fires Phaser.Scenes.Events#PAUSE
      * @since 3.0.0
-     * 
+     *
      * @param {object} [data] - A data object that will be passed in the 'pause' event.
      *
      * @return {Phaser.Scenes.Systems} This Systems object.
      */
     pause: function (data)
     {
-        if (this.settings.active)
-        {
-            this.settings.status = CONST.PAUSED;
+        var settings = this.settings;
+        var status = this.getStatus();
 
-            this.settings.active = false;
+        if (status !== CONST.CREATING && status !== CONST.RUNNING)
+        {
+            console.warn('Cannot pause non-running Scene', settings.key);
+        }
+        else if (this.settings.active)
+        {
+            settings.status = CONST.PAUSED;
+
+            settings.active = false;
 
             this.events.emit(Events.PAUSE, this, data);
         }
@@ -465,13 +459,16 @@ var Systems = new Class({
      */
     resume: function (data)
     {
+        var events = this.events;
+        var settings = this.settings;
+
         if (!this.settings.active)
         {
-            this.settings.status = CONST.RUNNING;
+            settings.status = CONST.RUNNING;
 
-            this.settings.active = true;
+            settings.active = true;
 
-            this.events.emit(Events.RESUME, this, data);
+            events.emit(Events.RESUME, this, data);
         }
 
         return this;
@@ -480,27 +477,37 @@ var Systems = new Class({
     /**
      * Send this Scene to sleep.
      *
-     * A sleeping Scene doesn't run it's update step or render anything, but it also isn't shut down
-     * or have any of its systems or children removed, meaning it can be re-activated at any point and
+     * A sleeping Scene doesn't run its update step or render anything, but it also isn't shut down
+     * or has any of its systems or children removed, meaning it can be re-activated at any point and
      * will carry on from where it left off. It also keeps everything in memory and events and callbacks
      * from other Scenes may still invoke changes within it, so be careful what is left active.
      *
      * @method Phaser.Scenes.Systems#sleep
      * @fires Phaser.Scenes.Events#SLEEP
      * @since 3.0.0
-     * 
+     *
      * @param {object} [data] - A data object that will be passed in the 'sleep' event.
      *
      * @return {Phaser.Scenes.Systems} This Systems object.
      */
     sleep: function (data)
     {
-        this.settings.status = CONST.SLEEPING;
+        var settings = this.settings;
+        var status = this.getStatus();
 
-        this.settings.active = false;
-        this.settings.visible = false;
+        if (status !== CONST.CREATING && status !== CONST.RUNNING)
+        {
+            console.warn('Cannot sleep non-running Scene', settings.key);
+        }
+        else
+        {
+            settings.status = CONST.SLEEPING;
 
-        this.events.emit(Events.SLEEP, this, data);
+            settings.active = false;
+            settings.visible = false;
+
+            this.events.emit(Events.SLEEP, this, data);
+        }
 
         return this;
     },
@@ -518,6 +525,7 @@ var Systems = new Class({
      */
     wake: function (data)
     {
+        var events = this.events;
         var settings = this.settings;
 
         settings.status = CONST.RUNNING;
@@ -525,14 +533,58 @@ var Systems = new Class({
         settings.active = true;
         settings.visible = true;
 
-        this.events.emit(Events.WAKE, this, data);
+        events.emit(Events.WAKE, this, data);
 
         if (settings.isTransition)
         {
-            this.events.emit(Events.TRANSITION_WAKE, settings.transitionFrom, settings.transitionDuration);
+            events.emit(Events.TRANSITION_WAKE, settings.transitionFrom, settings.transitionDuration);
         }
 
         return this;
+    },
+
+    /**
+     * Returns any data that was sent to this Scene by another Scene.
+     *
+     * The data is also passed to `Scene.init` and in various Scene events, but
+     * you can access it at any point via this method.
+     *
+     * @method Phaser.Scenes.Systems#getData
+     * @since 3.22.0
+     *
+     * @return {any} The Scene Data.
+     */
+    getData: function ()
+    {
+        return this.settings.data;
+    },
+
+    /**
+     * Returns the current status of this Scene.
+     *
+     * @method Phaser.Scenes.Systems#getStatus
+     * @since 3.60.0
+     *
+     * @return {number} The status of this Scene. One of the `Phaser.Scene` constants.
+     */
+    getStatus: function ()
+    {
+        return this.settings.status;
+    },
+
+    /**
+     * Can this Scene receive Input events?
+     *
+     * @method Phaser.Scenes.Systems#canInput
+     * @since 3.60.0
+     *
+     * @return {boolean} `true` if this Scene can receive Input events.
+     */
+    canInput: function ()
+    {
+        var status = this.settings.status;
+
+        return (status > CONST.PENDING && status <= CONST.RUNNING);
     },
 
     /**
@@ -646,7 +698,7 @@ var Systems = new Class({
 
     /**
      * Set the active state of this Scene.
-     * 
+     *
      * An active Scene will run its core update loop.
      *
      * @method Phaser.Scenes.Systems#setActive
@@ -682,21 +734,24 @@ var Systems = new Class({
      */
     start: function (data)
     {
+        var events = this.events;
+        var settings = this.settings;
+
         if (data)
         {
-            this.settings.data = data;
+            settings.data = data;
         }
 
-        this.settings.status = CONST.START;
+        settings.status = CONST.START;
 
-        this.settings.active = true;
-        this.settings.visible = true;
+        settings.active = true;
+        settings.visible = true;
 
         //  For plugins to listen out for
-        this.events.emit(Events.START, this);
+        events.emit(Events.START, this);
 
         //  For user-land code to listen out for
-        this.events.emit(Events.READY, this, data);
+        events.emit(Events.READY, this, data);
     },
 
     /**
@@ -709,22 +764,25 @@ var Systems = new Class({
      * @method Phaser.Scenes.Systems#shutdown
      * @fires Phaser.Scenes.Events#SHUTDOWN
      * @since 3.0.0
-     * 
+     *
      * @param {object} [data] - A data object that will be passed in the 'shutdown' event.
      */
     shutdown: function (data)
     {
-        this.events.off(Events.TRANSITION_INIT);
-        this.events.off(Events.TRANSITION_START);
-        this.events.off(Events.TRANSITION_COMPLETE);
-        this.events.off(Events.TRANSITION_OUT);
+        var events = this.events;
+        var settings = this.settings;
 
-        this.settings.status = CONST.SHUTDOWN;
+        events.off(Events.TRANSITION_INIT);
+        events.off(Events.TRANSITION_START);
+        events.off(Events.TRANSITION_COMPLETE);
+        events.off(Events.TRANSITION_OUT);
 
-        this.settings.active = false;
-        this.settings.visible = false;
+        settings.status = CONST.SHUTDOWN;
 
-        this.events.emit(Events.SHUTDOWN, this, data);
+        settings.active = false;
+        settings.visible = false;
+
+        events.emit(Events.SHUTDOWN, this, data);
     },
 
     /**
@@ -739,14 +797,17 @@ var Systems = new Class({
      */
     destroy: function ()
     {
-        this.settings.status = CONST.DESTROYED;
+        var events = this.events;
+        var settings = this.settings;
 
-        this.settings.active = false;
-        this.settings.visible = false;
+        settings.status = CONST.DESTROYED;
 
-        this.events.emit(Events.DESTROY, this);
+        settings.active = false;
+        settings.visible = false;
 
-        this.events.removeAllListeners();
+        events.emit(Events.DESTROY, this);
+
+        events.removeAllListeners();
 
         var props = [ 'scene', 'game', 'anims', 'cache', 'plugins', 'registry', 'sound', 'textures', 'add', 'camera', 'displayList', 'events', 'make', 'scenePlugin', 'updateList' ];
 

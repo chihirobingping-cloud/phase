@@ -1,5 +1,5 @@
 /**
- * @typedef {object} Phaser.GameObjects.Particles.Types.ParticleEmitterBounds
+ * @typedef {object} Phaser.Types.GameObjects.Particles.ParticleEmitterBounds
  * @since 3.0.0
  *
  * @property {number} x - The left edge of the rectangle.
@@ -7,5 +7,5 @@
  * @property {number} width - The width of the rectangle.
  * @property {number} height - The height of the rectangle.
  *
- * @see Phaser.GameObjects.Particles.ParticleEmitter#setBounds
+ * @see Phaser.GameObjects.Particles.ParticleEmitter#addParticleBounds
  */

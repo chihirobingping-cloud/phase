@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Extern = require('./Extern');
@@ -22,7 +22,6 @@ GameObjectFactory.register('extern', function ()
     var extern = new Extern(this.scene);
 
     this.displayList.add(extern);
-    this.updateList.add(extern);
 
     return extern;
 });

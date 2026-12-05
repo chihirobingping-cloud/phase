@@ -1,12 +1,12 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
  * Phaser Scale Manager constants for centering the game canvas.
- * 
+ *
  * @namespace Phaser.Scale.Center
  * @memberof Phaser.Scale
  * @since 3.16.0
@@ -14,10 +14,10 @@
 
 /**
  * Phaser Scale Manager constants for centering the game canvas.
- * 
+ *
  * To find out what each mode does please see [Phaser.Scale.Center]{@link Phaser.Scale.Center}.
- * 
- * @typedef {(Phaser.Scale.Center.NO_CENTER|Phaser.Scale.Center.CENTER_BOTH|Phaser.Scale.Center.CENTER_HORIZONTALLY|Phaser.Scale.Center.CENTER_VERTICALLY)} Phaser.Scale.CenterType
+ *
+ * @typedef {Phaser.Scale.Center} Phaser.Scale.CenterType
  * @memberof Phaser.Scale
  * @since 3.16.0
  */
@@ -27,9 +27,9 @@ module.exports = {
     /**
      * The game canvas is not centered within the parent by Phaser.
      * You can still center it yourself via CSS.
-     * 
+     *
      * @name Phaser.Scale.Center.NO_CENTER
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.16.0
      */
@@ -38,12 +38,12 @@ module.exports = {
     /**
      * The game canvas is centered both horizontally and vertically within the parent.
      * To do this, the parent has to have a bounds that can be calculated and not be empty.
-     * 
+     *
      * Centering is achieved by setting the margin left and top properties of the
      * game canvas, and does not factor in any other CSS styles you may have applied.
-     * 
+     *
      * @name Phaser.Scale.Center.CENTER_BOTH
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.16.0
      */
@@ -52,12 +52,12 @@ module.exports = {
     /**
      * The game canvas is centered horizontally within the parent.
      * To do this, the parent has to have a bounds that can be calculated and not be empty.
-     * 
+     *
      * Centering is achieved by setting the margin left and top properties of the
      * game canvas, and does not factor in any other CSS styles you may have applied.
-     * 
+     *
      * @name Phaser.Scale.Center.CENTER_HORIZONTALLY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.16.0
      */
@@ -66,12 +66,12 @@ module.exports = {
     /**
      * The game canvas is centered both vertically within the parent.
      * To do this, the parent has to have a bounds that can be calculated and not be empty.
-     * 
+     *
      * Centering is achieved by setting the margin left and top properties of the
      * game canvas, and does not factor in any other CSS styles you may have applied.
-     * 
+     *
      * @name Phaser.Scale.Center.CENTER_VERTICALLY
-     * @type {integer}
+     * @type {number}
      * @const
      * @since 3.16.0
      */

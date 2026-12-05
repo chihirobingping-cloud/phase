@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var SetTransform = require('../../../renderer/canvas/utils/SetTransform');
@@ -17,11 +17,10 @@ var SetTransform = require('../../../renderer/canvas/utils/SetTransform');
  *
  * @param {Phaser.Renderer.Canvas.CanvasRenderer} renderer - A reference to the current active Canvas renderer.
  * @param {Phaser.GameObjects.BitmapText} src - The Game Object being rendered in this call.
- * @param {number} interpolationPercentage - Reserved for future use and custom pipelines.
  * @param {Phaser.Cameras.Scene2D.Camera} camera - The Camera that is rendering the Game Object.
  * @param {Phaser.GameObjects.Components.TransformMatrix} parentMatrix - This transform matrix is defined if the game object is nested
  */
-var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage, camera, parentMatrix)
+var BitmapTextCanvasRenderer = function (renderer, src, camera, parentMatrix)
 {
     var text = src._text;
     var textLength = text.length;
@@ -32,12 +31,17 @@ var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage,
     {
         return;
     }
-    
-    var textureFrame = src.frame;
+
+    camera.addToRenderList(src);
+
+    var textureFrame = src.fromAtlas
+        ? src.frame
+        : src.texture.frames['__BASE'];
 
     var chars = src.fontData.chars;
     var lineHeight = src.fontData.lineHeight;
     var letterSpacing = src._letterSpacing;
+    var lineSpacing = src._lineSpacing;
 
     var xAdvance = 0;
     var yAdvance = 0;
@@ -56,7 +60,7 @@ var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage,
     var lastGlyph = null;
     var lastCharCode = 0;
 
-    var image = src.frame.source.image;
+    var image = textureFrame.source.image;
 
     var textureX = textureFrame.cutX;
     var textureY = textureFrame.cutY;
@@ -68,7 +72,14 @@ var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage,
     var lineOffsetX = 0;
 
     //  Update the bounds - skipped internally if not dirty
-    src.getTextBounds(false);
+    var bounds = src.getTextBounds(false);
+
+    //  In case the method above changed it (word wrapping)
+    if (src.maxWidth > 0)
+    {
+        text = bounds.wrappedText;
+        textLength = text.length;
+    }
 
     var lineData = src._bounds.lines;
 
@@ -103,7 +114,8 @@ var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage,
             }
 
             xAdvance = 0;
-            yAdvance += lineHeight;
+            yAdvance += lineHeight + lineSpacing;
+
             lastGlyph = null;
 
             continue;
@@ -136,7 +148,7 @@ var BitmapTextCanvasRenderer = function (renderer, src, interpolationPercentage,
 
         x += lineOffsetX;
 
-        xAdvance += glyph.xAdvance + letterSpacing;
+        xAdvance += glyph.xAdvance + letterSpacing + ((kerningOffset !== undefined) ? kerningOffset : 0);
         lastGlyph = glyph;
         lastCharCode = charCode;
 

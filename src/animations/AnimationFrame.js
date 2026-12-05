@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -21,16 +21,19 @@ var Class = require('../utils/Class');
  * @since 3.0.0
  *
  * @param {string} textureKey - The key of the Texture this AnimationFrame uses.
- * @param {(string|integer)} textureFrame - The key of the Frame within the Texture that this AnimationFrame uses.
- * @param {integer} index - The index of this AnimationFrame within the Animation sequence.
+ * @param {(string|number)} textureFrame - The key of the Frame within the Texture that this AnimationFrame uses.
+ * @param {number} index - The index of this AnimationFrame within the Animation sequence.
  * @param {Phaser.Textures.Frame} frame - A reference to the Texture Frame this AnimationFrame uses for rendering.
+ * @param {boolean} [isKeyFrame=false] - Is this Frame a Keyframe within the Animation?
  */
 var AnimationFrame = new Class({
 
     initialize:
 
-    function AnimationFrame (textureKey, textureFrame, index, frame)
+    function AnimationFrame (textureKey, textureFrame, index, frame, isKeyFrame)
     {
+        if (isKeyFrame === undefined) { isKeyFrame = false; }
+
         /**
          * The key of the Texture this AnimationFrame uses.
          *
@@ -44,7 +47,7 @@ var AnimationFrame = new Class({
          * The key of the Frame within the Texture that this AnimationFrame uses.
          *
          * @name Phaser.Animations.AnimationFrame#textureFrame
-         * @type {(string|integer)}
+         * @type {(string|number)}
          * @since 3.0.0
          */
         this.textureFrame = textureFrame;
@@ -53,7 +56,7 @@ var AnimationFrame = new Class({
          * The index of this AnimationFrame within the Animation sequence.
          *
          * @name Phaser.Animations.AnimationFrame#index
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.index = index;
@@ -112,8 +115,7 @@ var AnimationFrame = new Class({
         this.nextFrame = null;
 
         /**
-         * Additional time (in ms) that this frame should appear for during playback.
-         * The value is added onto the msPerFrame set by the animation.
+         * The duration, in ms, of this frame of the animation.
          *
          * @name Phaser.Animations.AnimationFrame#duration
          * @type {number}
@@ -133,6 +135,15 @@ var AnimationFrame = new Class({
          * @since 3.0.0
          */
         this.progress = 0;
+
+        /**
+         * Is this Frame a KeyFrame within the Animation?
+         *
+         * @name Phaser.Animations.AnimationFrame#isKeyFrame
+         * @type {boolean}
+         * @since 3.50.0
+         */
+        this.isKeyFrame = isKeyFrame;
     },
 
     /**
@@ -141,14 +152,15 @@ var AnimationFrame = new Class({
      * @method Phaser.Animations.AnimationFrame#toJSON
      * @since 3.0.0
      *
-     * @return {Phaser.Animations.Types.JSONAnimationFrame} The AnimationFrame data.
+     * @return {Phaser.Types.Animations.JSONAnimationFrame} The AnimationFrame data.
      */
     toJSON: function ()
     {
         return {
             key: this.textureKey,
             frame: this.textureFrame,
-            duration: this.duration
+            duration: this.duration,
+            keyframe: this.isKeyFrame
         };
     },
 

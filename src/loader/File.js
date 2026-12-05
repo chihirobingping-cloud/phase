@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -24,7 +24,7 @@ var XHRSettings = require('./XHRSettings');
  * @since 3.0.0
  *
  * @param {Phaser.Loader.LoaderPlugin} loader - The Loader that is going to load this File.
- * @param {Phaser.Loader.Types.FileConfig} fileConfig - The file configuration object, as created by the file type.
+ * @param {Phaser.Types.Loader.FileConfig} fileConfig - The file configuration object, as created by the file type.
  */
 var File = new Class({
 
@@ -59,6 +59,11 @@ var File = new Class({
          */
         this.type = GetFastValue(fileConfig, 'type', false);
 
+        if (!this.type)
+        {
+            throw new Error('Invalid File type: ' + this.type);
+        }
+
         /**
          * Unique cache key (unique within its file type)
          *
@@ -75,29 +80,34 @@ var File = new Class({
             this.key = loader.prefix + loadKey;
         }
 
-        if (!this.type || !this.key)
+        if (!this.key)
         {
-            throw new Error('Error calling \'Loader.' + this.type + '\' invalid key provided.');
+            throw new Error('Invalid File key: ' + this.key);
+        }
+
+        var url = GetFastValue(fileConfig, 'url');
+
+        if (url === undefined)
+        {
+            url = loader.path + loadKey + '.' + GetFastValue(fileConfig, 'extension', '');
+        }
+        else if (typeof url === 'string' && !url.match(/^(?:blob:|data:|capacitor:\/\/|http:\/\/|https:\/\/|\/\/)/))
+        {
+            url = loader.path + url;
         }
 
         /**
          * The URL of the file, not including baseURL.
-         * Automatically has Loader.path prepended to it.
+         *
+         * Automatically has Loader.path prepended to it if a string.
+         *
+         * Can also be a JavaScript Object, such as the results of parsing JSON data.
          *
          * @name Phaser.Loader.File#url
-         * @type {string}
+         * @type {object|string}
          * @since 3.0.0
          */
-        this.url = GetFastValue(fileConfig, 'url');
-
-        if (this.url === undefined)
-        {
-            this.url = loader.path + loadKey + '.' + GetFastValue(fileConfig, 'extension', '');
-        }
-        else if (typeof(this.url) !== 'function')
-        {
-            this.url = loader.path + this.url;
-        }
+        this.url = url;
 
         /**
          * The final URL this file will load from, including baseURL and path.
@@ -113,7 +123,7 @@ var File = new Class({
          * The merged XHRSettings for this file.
          *
          * @name Phaser.Loader.File#xhrSettings
-         * @type {Phaser.Loader.Types.XHRSettingsObject}
+         * @type {Phaser.Types.Loader.XHRSettingsObject}
          * @since 3.0.0
          */
         this.xhrSettings = XHRSettings(GetFastValue(fileConfig, 'responseType', undefined));
@@ -136,7 +146,7 @@ var File = new Class({
          * The current state of the file. One of the FILE_CONST values.
          *
          * @name Phaser.Loader.File#state
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
          */
         this.state = (typeof(this.url) === 'function') ? CONST.FILE_POPULATED : CONST.FILE_PENDING;
@@ -222,6 +232,34 @@ var File = new Class({
          * @since 3.7.0
          */
         this.linkFile;
+
+        /**
+         * Does this File contain a data URI?
+         *
+         * @name Phaser.Loader.File#base64
+         * @type {boolean}
+         * @since 3.80.0
+         */
+        this.base64 = (typeof url === 'string') && (url.indexOf('data:') === 0);
+
+        /**
+         * The counter for the number of times to retry loading this file before it fails.
+         * 
+         * You can set this property value in the FileConfig object. If not present,
+         * this property is read from the `LoaderPlugin.maxRetries` property when
+         * this File instance is created.
+         * 
+         * You can set this value via the Game Config, or you can adjust the `LoaderPlugin` property
+         * at any point after the Loader has started. However, it will not apply to files
+         * that have already been added to the Loader, only those added after this value
+         * is changed.
+         *
+         * @name Phaser.Loader.File#retryAttempts
+         * @type {number}
+         * @default 2
+         * @since 3.85.0
+         */
+        this.retryAttempts = GetFastValue(fileConfig, 'maxRetries', loader.maxRetries);
     },
 
     /**
@@ -272,23 +310,21 @@ var File = new Class({
         }
         else
         {
+            this.state = CONST.FILE_LOADING;
+
             this.src = GetURL(this, this.loader.baseURL);
+
+            if (!this.src)
+            {
+                throw new Error('URL Error in File: ' + this.key + ' from: ' + this.url);
+            }
 
             if (this.src.indexOf('data:') === 0)
             {
-                console.warn('Local data URIs are not supported: ' + this.key);
+                this.base64 = true;
             }
-            else
-            {
-                //  The creation of this XHRLoader starts the load process going.
-                //  It will automatically call the following, based on the load outcome:
-                //  
-                // xhr.onload = this.onLoad
-                // xhr.onerror = this.onError
-                // xhr.onprogress = this.onProgress
 
-                this.xhrLoader = XHRLoader(this, this.loader.xhr);
-            }
+            this.xhrLoader = XHRLoader(this, this.loader.xhr);
         }
     },
 
@@ -303,7 +339,12 @@ var File = new Class({
      */
     onLoad: function (xhr, event)
     {
-        var localFileOk = ((xhr.responseURL && xhr.responseURL.indexOf('file://') === 0 && event.target.status === 0));
+        var isLocalFile = xhr.responseURL && this.loader.localSchemes.some(function (scheme)
+        {
+            return xhr.responseURL.indexOf(scheme) === 0;
+        });
+
+        var localFileOk = (isLocalFile && event.target.status === 0);
 
         var success = !(event.target && event.target.status !== 200) || localFileOk;
 
@@ -313,9 +354,32 @@ var File = new Class({
             success = false;
         }
 
+        this.state = CONST.FILE_LOADED;
+
         this.resetXHR();
 
         this.loader.nextFile(this, success);
+    },
+
+    /**
+     * Called by the XHRLoader if it was given a File with base64 data to load.
+     *
+     * @method Phaser.Loader.File#onBase64Load
+     * @since 3.80.0
+     *
+     * @param {XMLHttpRequest} xhr - The FakeXHR object containing the decoded base64 data.
+     */
+    onBase64Load: function (xhr)
+    {
+        this.xhrLoader = xhr;
+
+        this.state = CONST.FILE_LOADED;
+
+        this.percentComplete = 1;
+
+        this.loader.emit(Events.FILE_PROGRESS, this, this.percentComplete);
+
+        this.loader.nextFile(this, true);
     },
 
     /**
@@ -331,7 +395,16 @@ var File = new Class({
     {
         this.resetXHR();
 
-        this.loader.nextFile(this, false);
+        if (this.retryAttempts > 0)
+        {
+            this.retryAttempts--;
+
+            this.load();
+        }
+        else
+        {
+            this.loader.nextFile(this, false);
+        }
     },
 
     /**
@@ -398,6 +471,9 @@ var File = new Class({
      */
     onProcessError: function ()
     {
+        // eslint-disable-next-line no-console
+        console.error('Failed to process file: %s "%s"', this.type, this.key);
+
         this.state = CONST.FILE_ERRORED;
 
         if (this.multiFile)
@@ -432,12 +508,10 @@ var File = new Class({
      */
     addToCache: function ()
     {
-        if (this.cache)
+        if (this.cache && this.data)
         {
             this.cache.add(this.key, this.data);
         }
-
-        this.pendingDestroy();
     },
 
     /**
@@ -451,6 +525,11 @@ var File = new Class({
      */
     pendingDestroy: function (data)
     {
+        if (this.state === CONST.FILE_PENDING_DESTROY)
+        {
+            return;
+        }
+
         if (data === undefined) { data = this.data; }
 
         var key = this.key;
@@ -460,6 +539,8 @@ var File = new Class({
         this.loader.emit(Events.FILE_KEY_COMPLETE + type + '-' + key, key, type, data);
 
         this.loader.flagForRemoval(this);
+
+        this.state = CONST.FILE_PENDING_DESTROY;
     },
 
     /**
@@ -487,7 +568,7 @@ var File = new Class({
  * @method Phaser.Loader.File.createObjectURL
  * @static
  * @since 3.7.0
- * 
+ *
  * @param {HTMLImageElement} image - Image object which 'src' attribute should be set to object URL.
  * @param {Blob} blob - A Blob object to create an object URL for.
  * @param {string} defaultType - Default mime type used if blob type is not available.
@@ -521,7 +602,7 @@ File.createObjectURL = function (image, blob, defaultType)
  * @method Phaser.Loader.File.revokeObjectURL
  * @static
  * @since 3.7.0
- * 
+ *
  * @param {HTMLImageElement} image - Image object which 'src' attribute should be revoked.
  */
 File.revokeObjectURL = function (image)

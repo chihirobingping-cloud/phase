@@ -1,8 +1,8 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
+ * @author       Richard Davey <rich@phaser.io>
  * @author       Pavle Goloskokovic <pgoloskokovic@gmail.com> (http://prunegames.com)
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../utils/Class');
@@ -23,7 +23,7 @@ var NOOP = require('../utils/NOOP');
  *
  * @param {Phaser.Sound.BaseSoundManager} manager - Reference to the current sound manager instance.
  * @param {string} key - Asset key for the sound.
- * @param {Phaser.Sound.Types.SoundConfig} [config] - An optional config object containing default sound settings.
+ * @param {Phaser.Types.Sound.SoundConfig} [config] - An optional config object containing default sound settings.
  */
 var BaseSound = new Class({
 
@@ -40,7 +40,6 @@ var BaseSound = new Class({
          *
          * @name Phaser.Sound.BaseSound#manager
          * @type {Phaser.Sound.BaseSoundManager}
-         * @private
          * @since 3.0.0
          */
         this.manager = manager;
@@ -116,7 +115,7 @@ var BaseSound = new Class({
          * Default values will be set by properties' setters.
          *
          * @name Phaser.Sound.BaseSound#config
-         * @type {Phaser.Sound.Types.SoundConfig}
+         * @type {Phaser.Types.Sound.SoundConfig}
          * @private
          * @since 3.0.0
          */
@@ -128,7 +127,8 @@ var BaseSound = new Class({
             detune: 0,
             seek: 0,
             loop: false,
-            delay: 0
+            delay: 0,
+            pan: 0
 
         };
 
@@ -137,7 +137,7 @@ var BaseSound = new Class({
          * It could be default config or marker config.
          *
          * @name Phaser.Sound.BaseSound#currentConfig
-         * @type {Phaser.Sound.Types.SoundConfig}
+         * @type {Phaser.Types.Sound.SoundConfig}
          * @private
          * @since 3.0.0
          */
@@ -149,7 +149,7 @@ var BaseSound = new Class({
          * Object containing markers definitions.
          *
          * @name Phaser.Sound.BaseSound#markers
-         * @type {Object.<string, Phaser.Sound.Types.SoundMarker>}
+         * @type {Object.<string, Phaser.Types.Sound.SoundMarker>}
          * @default {}
          * @readonly
          * @since 3.0.0
@@ -161,7 +161,7 @@ var BaseSound = new Class({
          * 'null' if whole sound is playing.
          *
          * @name Phaser.Sound.BaseSound#currentMarker
-         * @type {Phaser.Sound.Types.SoundMarker}
+         * @type {Phaser.Types.Sound.SoundMarker}
          * @default null
          * @readonly
          * @since 3.0.0
@@ -173,7 +173,6 @@ var BaseSound = new Class({
          *
          * @name Phaser.Sound.BaseSound#pendingRemove
          * @type {boolean}
-         * @private
          * @default false
          * @since 3.0.0
          */
@@ -187,7 +186,7 @@ var BaseSound = new Class({
      * @method Phaser.Sound.BaseSound#addMarker
      * @since 3.0.0
      *
-     * @param {SoundMarker} marker - Marker object.
+     * @param {Phaser.Types.Sound.SoundMarker} marker - Marker object.
      *
      * @return {boolean} Whether the marker was added successfully.
      */
@@ -217,7 +216,8 @@ var BaseSound = new Class({
                 detune: 0,
                 seek: 0,
                 loop: false,
-                delay: 0
+                delay: 0,
+                pan: 0
             }
         }, marker);
 
@@ -232,7 +232,7 @@ var BaseSound = new Class({
      * @method Phaser.Sound.BaseSound#updateMarker
      * @since 3.0.0
      *
-     * @param {Phaser.Sound.Types.SoundMarker} marker - Marker object with updated values.
+     * @param {Phaser.Types.Sound.SoundMarker} marker - Marker object with updated values.
      *
      * @return {boolean} Whether the marker was updated successfully.
      */
@@ -264,7 +264,7 @@ var BaseSound = new Class({
      *
      * @param {string} markerName - The name of the marker to remove.
      *
-     * @return {?Phaser.Sound.Types.SoundMarker} Removed marker object or 'null' if there was no marker with provided name.
+     * @return {?Phaser.Types.Sound.SoundMarker} Removed marker object or 'null' if there was no marker with provided name.
      */
     removeMarker: function (markerName)
     {
@@ -282,14 +282,15 @@ var BaseSound = new Class({
 
     /**
      * Play this sound, or a marked section of it.
+     *
      * It always plays the sound from the start. If you want to start playback from a specific time
      * you can set 'seek' setting of the config object, provided to this call, to that value.
      *
      * @method Phaser.Sound.BaseSound#play
      * @since 3.0.0
      *
-     * @param {string} [markerName=''] - If you want to play a marker then provide the marker name here, otherwise omit it to play the full sound.
-     * @param {Phaser.Sound.Types.SoundConfig} [config] - Optional sound config object to be applied to this marker or entire sound if no marker name is provided. It gets memorized for future plays of current section of the sound.
+     * @param {(string|Phaser.Types.Sound.SoundConfig)} [markerName=''] - If you want to play a marker then provide the marker name here. Alternatively, this parameter can be a SoundConfig object.
+     * @param {Phaser.Types.Sound.SoundConfig} [config] - Optional sound config object to be applied to this marker or entire sound if no marker name is provided. It gets memorized for future plays of current section of the sound.
      *
      * @return {boolean} Whether the sound started playing successfully.
      */
@@ -340,7 +341,9 @@ var BaseSound = new Class({
     },
 
     /**
-     * Pauses the sound.
+     * Pauses the sound. This only works if the sound is currently playing.
+     *
+     * You can inspect the `isPlaying` and `isPaused` properties to check the state.
      *
      * @method Phaser.Sound.BaseSound#pause
      * @since 3.0.0
@@ -361,7 +364,9 @@ var BaseSound = new Class({
     },
 
     /**
-     * Resumes the sound.
+     * Resumes the sound. This only works if the sound is paused and not already playing.
+     *
+     * You can inspect the `isPlaying` and `isPaused` properties to check the state.
      *
      * @method Phaser.Sound.BaseSound#resume
      * @since 3.0.0
@@ -408,7 +413,6 @@ var BaseSound = new Class({
      * Method used internally for applying config values to some of the sound properties.
      *
      * @method Phaser.Sound.BaseSound#applyConfig
-     * @protected
      * @since 3.0.0
      */
     applyConfig: function ()
@@ -418,13 +422,13 @@ var BaseSound = new Class({
         this.rate = this.currentConfig.rate;
         this.detune = this.currentConfig.detune;
         this.loop = this.currentConfig.loop;
+        this.pan = this.currentConfig.pan;
     },
 
     /**
      * Method used internally for resetting values of some of the config properties.
      *
      * @method Phaser.Sound.BaseSound#resetConfig
-     * @protected
      * @since 3.0.0
      */
     resetConfig: function ()
@@ -437,8 +441,6 @@ var BaseSound = new Class({
      * Update method called automatically by sound manager on every game step.
      *
      * @method Phaser.Sound.BaseSound#update
-     * @override
-     * @protected
      * @since 3.0.0
      *
      * @param {number} time - The current timestamp as generated by the Request Animation Frame or SetTimeout.
@@ -450,7 +452,6 @@ var BaseSound = new Class({
      * Method used internally to calculate total playback rate of the sound.
      *
      * @method Phaser.Sound.BaseSound#calculateRate
-     * @protected
      * @since 3.0.0
      */
     calculateRate: function ()
@@ -476,13 +477,15 @@ var BaseSound = new Class({
             return;
         }
 
+        this.stop();
+
         this.emit(Events.DESTROY, this);
-        this.pendingRemove = true;
-        this.manager = null;
-        this.key = '';
+
         this.removeAllListeners();
-        this.isPlaying = false;
-        this.isPaused = false;
+
+        this.pendingRemove = true;
+
+        this.manager = null;
         this.config = null;
         this.currentConfig = null;
         this.markers = null;

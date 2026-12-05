@@ -1,11 +1,12 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var ArcadeSprite = require('./ArcadeSprite');
 var Class = require('../../utils/Class');
+var CollisionComponent = require('./components/Collision');
 var CONST = require('./const');
 var GetFastValue = require('../../utils/object/GetFastValue');
 var Group = require('../../gameobjects/group/Group');
@@ -15,9 +16,19 @@ var IsPlainObject = require('../../utils/object/IsPlainObject');
  * @classdesc
  * An Arcade Physics Group object.
  *
- * All Game Objects created by this Group will automatically be given dynamic Arcade Physics bodies.
+ * The primary use of a Physics Group is a way to collect together physics enable objects
+ * that share the same intrinsic structure into a single pool. They can they be easily
+ * compared against other Groups, or Game Objects.
  *
- * Its static counterpart is {@link Phaser.Physics.Arcade.StaticGroup}.
+ * All Game Objects created by, or added to this Group will automatically be given **dynamic**
+ * Arcade Physics bodies (if they have no body already) and the bodies will receive the
+ * Groups {@link Phaser.Physics.Arcade.Group#defaults default values}.
+ *
+ * You should not pass objects into this Group that should not receive a body. For example,
+ * do not add basic Geometry or Tilemap Layers into a Group, as they will not behave in the
+ * way you may expect. Groups should all ideally have objects of the same type in them.
+ *
+ * If you wish to create a Group filled with Static Bodies, please see {@link Phaser.Physics.Arcade.StaticGroup}.
  *
  * @class Group
  * @extends Phaser.GameObjects.Group
@@ -25,14 +36,20 @@ var IsPlainObject = require('../../utils/object/IsPlainObject');
  * @constructor
  * @since 3.0.0
  *
+ * @extends Phaser.Physics.Arcade.Components.Collision
+ *
  * @param {Phaser.Physics.Arcade.World} world - The physics simulation.
  * @param {Phaser.Scene} scene - The scene this group belongs to.
- * @param {(Phaser.GameObjects.GameObject[]|Phaser.Physics.Arcade.Types.PhysicsGroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
- * @param {Phaser.Physics.Arcade.Types.PhysicsGroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig} [config] - Settings for this group.
+ * @param {(Phaser.GameObjects.GameObject[]|Phaser.Types.Physics.Arcade.PhysicsGroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
+ * @param {Phaser.Types.Physics.Arcade.PhysicsGroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig} [config] - Settings for this group.
  */
 var PhysicsGroup = new Class({
 
     Extends: Group,
+
+    Mixins: [
+        CollisionComponent
+    ],
 
     initialize:
 
@@ -41,8 +58,8 @@ var PhysicsGroup = new Class({
         if (!children && !config)
         {
             config = {
-                createCallback: this.createCallbackHandler,
-                removeCallback: this.removeCallbackHandler
+                internalCreateCallback: this.createCallbackHandler,
+                internalRemoveCallback: this.removeCallbackHandler
             };
         }
         else if (IsPlainObject(children))
@@ -51,27 +68,29 @@ var PhysicsGroup = new Class({
             config = children;
             children = null;
 
-            config.createCallback = this.createCallbackHandler;
-            config.removeCallback = this.removeCallbackHandler;
+            config.internalCreateCallback = this.createCallbackHandler;
+            config.internalRemoveCallback = this.removeCallbackHandler;
         }
         else if (Array.isArray(children) && IsPlainObject(children[0]))
         {
-            //  children is an array of plain objects
-            config = children;
-            children = null;
+            //  children is an array of plain objects (i.e., configs)
+            var _this = this;
 
-            config.forEach(function (singleConfig)
+            children.forEach(function (singleConfig)
             {
-                singleConfig.createCallback = this.createCallbackHandler;
-                singleConfig.removeCallback = this.removeCallbackHandler;
+                singleConfig.internalCreateCallback = _this.createCallbackHandler;
+                singleConfig.internalRemoveCallback = _this.removeCallbackHandler;
+                singleConfig.classType = GetFastValue(singleConfig, 'classType', ArcadeSprite);
             });
+
+            config = null;
         }
         else
         {
             // config is not defined and children is not a plain object nor an array of plain objects
             config = {
-                createCallback: this.createCallbackHandler,
-                removeCallback: this.removeCallbackHandler
+                internalCreateCallback: this.createCallbackHandler,
+                internalRemoveCallback: this.removeCallbackHandler
             };
         }
 
@@ -86,40 +105,72 @@ var PhysicsGroup = new Class({
 
         /**
          * The class to create new Group members from.
-         * 
+         *
          * This should be either `Phaser.Physics.Arcade.Image`, `Phaser.Physics.Arcade.Sprite`, or a class extending one of those.
          *
          * @name Phaser.Physics.Arcade.Group#classType
-         * @type {Phaser.GameObjects.Group.Types.GroupClassTypeConstructor}
+         * @type {function}
          * @default ArcadeSprite
          * @since 3.0.0
+         * @see Phaser.Types.GameObjects.Group.GroupClassTypeConstructor
          */
-        config.classType = GetFastValue(config, 'classType', ArcadeSprite);
+        if (config)
+        {
+            config.classType = GetFastValue(config, 'classType', ArcadeSprite);
+        }
 
         /**
          * The physics type of the Group's members.
          *
          * @name Phaser.Physics.Arcade.Group#physicsType
-         * @type {integer}
+         * @type {number}
          * @default Phaser.Physics.Arcade.DYNAMIC_BODY
          * @since 3.0.0
          */
         this.physicsType = CONST.DYNAMIC_BODY;
 
         /**
+         * The Arcade Physics Group Collision Category.
+         *
+         * This can be set to any valid collision bitfield value.
+         *
+         * See the `setCollisionCategory` method for more details.
+         *
+         * @name Phaser.Physics.Arcade.Group#collisionCategory
+         * @type {number}
+         * @since 3.70.0
+         */
+        this.collisionCategory = 0x0001;
+
+        /**
+         * The Arcade Physics Group Collision Mask.
+         *
+         * See the `setCollidesWith` method for more details.
+         *
+         * @name Phaser.Physics.Arcade.Group#collisionMask
+         * @type {number}
+         * @since 3.70.0
+         */
+        this.collisionMask = 2147483647;
+
+        /**
          * Default physics properties applied to Game Objects added to the Group or created by the Group. Derived from the `config` argument.
          *
+         * You can remove the default values by setting this property to `{}`.
+         *
          * @name Phaser.Physics.Arcade.Group#defaults
-         * @type {Phaser.Physics.Arcade.Types.PhysicsGroupDefaults}
+         * @type {Phaser.Types.Physics.Arcade.PhysicsGroupDefaults}
          * @since 3.0.0
          */
         this.defaults = {
             setCollideWorldBounds: GetFastValue(config, 'collideWorldBounds', false),
+            setBoundsRectangle: GetFastValue(config, 'customBoundsRectangle', null),
             setAccelerationX: GetFastValue(config, 'accelerationX', 0),
             setAccelerationY: GetFastValue(config, 'accelerationY', 0),
             setAllowDrag: GetFastValue(config, 'allowDrag', true),
             setAllowGravity: GetFastValue(config, 'allowGravity', true),
             setAllowRotation: GetFastValue(config, 'allowRotation', true),
+            setDamping: GetFastValue(config, 'useDamping', false),
             setBounceX: GetFastValue(config, 'bounceX', 0),
             setBounceY: GetFastValue(config, 'bounceY', 0),
             setDragX: GetFastValue(config, 'dragX', 0),
@@ -129,6 +180,9 @@ var PhysicsGroup = new Class({
             setGravityY: GetFastValue(config, 'gravityY', 0),
             setFrictionX: GetFastValue(config, 'frictionX', 0),
             setFrictionY: GetFastValue(config, 'frictionY', 0),
+            setMaxSpeed: GetFastValue(config, 'maxSpeed', -1),
+            setMaxVelocityX: GetFastValue(config, 'maxVelocityX', 10000),
+            setMaxVelocityY: GetFastValue(config, 'maxVelocityY', 10000),
             setVelocityX: GetFastValue(config, 'velocityX', 0),
             setVelocityY: GetFastValue(config, 'velocityY', 0),
             setAngularVelocity: GetFastValue(config, 'angularVelocity', 0),
@@ -139,6 +193,17 @@ var PhysicsGroup = new Class({
         };
 
         Group.call(this, scene, children, config);
+
+        /**
+         * A textual representation of this Game Object.
+         * Used internally by Phaser but is available for your own custom classes to populate.
+         *
+         * @name Phaser.Physics.Arcade.Group#type
+         * @type {string}
+         * @default 'PhysicsGroup'
+         * @since 3.21.0
+         */
+        this.type = 'PhysicsGroup';
     },
 
     /**

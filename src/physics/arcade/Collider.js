@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
@@ -10,6 +10,9 @@ var Class = require('../../utils/Class');
  * @classdesc
  * An Arcade Physics Collider will automatically check for collision, or overlaps, between two objects
  * every step. If a collision, or overlap, occurs it will invoke the given callbacks.
+ * 
+ * Note, if setting `overlapOnly` to `true`, and one of the objects is a `TilemapLayer`, every tile in the layer, regardless of tile ID, will be checked for collision. 
+ * Even if the layer has had only a subset of tile IDs enabled for collision, all tiles will still be checked for overlap.
  *
  * @class Collider
  * @memberof Phaser.Physics.Arcade
@@ -17,11 +20,11 @@ var Class = require('../../utils/Class');
  * @since 3.0.0
  *
  * @param {Phaser.Physics.Arcade.World} world - The Arcade physics World that will manage the collisions.
- * @param {boolean} overlapOnly - Whether to check for collisions or overlap.
- * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object1 - The first object to check for collision.
- * @param {Phaser.Physics.Arcade.Types.ArcadeColliderType} object2 - The second object to check for collision.
- * @param {ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
- * @param {ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
+ * @param {boolean} overlapOnly - Whether to check for collisions or overlaps.
+ * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for collision.
+ * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object to check for collision.
+ * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} collideCallback - The callback to invoke when the two objects collide.
+ * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} processCallback - The callback to invoke when the two objects collide. Must return a boolean.
  * @param {any} callbackContext - The scope in which to call the callbacks.
  */
 var Collider = new Class({
@@ -71,7 +74,7 @@ var Collider = new Class({
          * The first object to check for collision.
          *
          * @name Phaser.Physics.Arcade.Collider#object1
-         * @type {Phaser.Physics.Arcade.Types.ArcadeColliderType}
+         * @type {Phaser.Types.Physics.Arcade.ArcadeColliderType}
          * @since 3.0.0
          */
         this.object1 = object1;
@@ -80,7 +83,7 @@ var Collider = new Class({
          * The second object to check for collision.
          *
          * @name Phaser.Physics.Arcade.Collider#object2
-         * @type {Phaser.Physics.Arcade.Types.ArcadeColliderType}
+         * @type {Phaser.Types.Physics.Arcade.ArcadeColliderType}
          * @since 3.0.0
          */
         this.object2 = object2;
@@ -89,7 +92,7 @@ var Collider = new Class({
          * The callback to invoke when the two objects collide.
          *
          * @name Phaser.Physics.Arcade.Collider#collideCallback
-         * @type {ArcadePhysicsCallback}
+         * @type {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback}
          * @since 3.0.0
          */
         this.collideCallback = collideCallback;
@@ -98,7 +101,7 @@ var Collider = new Class({
          * If a processCallback exists it must return true or collision checking will be skipped.
          *
          * @name Phaser.Physics.Arcade.Collider#processCallback
-         * @type {ArcadePhysicsCallback}
+         * @type {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback}
          * @since 3.0.0
          */
         this.processCallback = processCallback;
@@ -115,7 +118,7 @@ var Collider = new Class({
 
     /**
      * A name for the Collider.
-     * 
+     *
      * Phaser does not use this value, it's for your own reference.
      *
      * @method Phaser.Physics.Arcade.Collider#setName

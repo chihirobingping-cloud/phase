@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
@@ -10,13 +10,16 @@
 
 module.exports = {
 
+    ADDED_TO_SCENE: require('./ADDED_TO_SCENE_EVENT'),
     BOOT: require('./BOOT_EVENT'),
     CREATE: require('./CREATE_EVENT'),
     DESTROY: require('./DESTROY_EVENT'),
     PAUSE: require('./PAUSE_EVENT'),
     POST_UPDATE: require('./POST_UPDATE_EVENT'),
+    PRE_RENDER: require('./PRE_RENDER_EVENT'),
     PRE_UPDATE: require('./PRE_UPDATE_EVENT'),
     READY: require('./READY_EVENT'),
+    REMOVED_FROM_SCENE: require('./REMOVED_FROM_SCENE_EVENT'),
     RENDER: require('./RENDER_EVENT'),
     RESUME: require('./RESUME_EVENT'),
     SHUTDOWN: require('./SHUTDOWN_EVENT'),

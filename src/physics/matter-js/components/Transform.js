@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Body = require('../lib/body/Body');
@@ -86,7 +86,7 @@ var Transform = {
         {
             var factorX = 1 / this._scaleX;
             var factorY = 1 / this._scaleY;
-    
+
             this._scaleX = value;
 
             if (this._scaleX === 0)
@@ -144,7 +144,8 @@ var Transform = {
     },
 
     /**
-     * Use `angle` to set or get rotation of the physics body associated to this GameObject. Unlike rotation, when using set the value can be in degrees, which will be converted to radians internally.
+     * Use `angle` to set or get rotation of the physics body associated to this GameObject.
+     * Unlike rotation, when using set the value can be in degrees, which will be converted to radians internally.
      *
      * @name Phaser.Physics.Matter.Components.Transform#angle
      * @type {number}
@@ -165,7 +166,8 @@ var Transform = {
     },
 
     /**
-     * Use `rotation` to set or get the rotation of the physics body associated with this GameObject. The value when set must be in radians.
+     * Use `rotation` to set or get the rotation of the physics body associated with this GameObject.
+     * The value when set must be in radians.
      *
      * @name Phaser.Physics.Matter.Components.Transform#rotation
      * @type {number}
@@ -188,7 +190,9 @@ var Transform = {
     },
 
     /**
-     * Sets the position of the physics body along x and y axes. Both the parameters to this function are optional and if not passed any they default to 0.
+     * Sets the position of the physics body along x and y axes.
+     * Both the parameters to this function are optional and if not passed any they default to 0.
+     * Velocity, angle, force etc. are unchanged.
      *
      * @method Phaser.Physics.Matter.Components.Transform#setPosition
      * @since 3.0.0
@@ -196,7 +200,7 @@ var Transform = {
      * @param {number} [x=0] - The horizontal position of the body.
      * @param {number} [y=x] - The vertical position of the body.
      *
-     * @return {this} This Game Object.
+     * @return {this} This Game Object instance.
      */
     setPosition: function (x, y)
     {
@@ -211,14 +215,15 @@ var Transform = {
     },
 
     /**
-     * [description]
+     * Immediately sets the angle of the Body.
+     * Angular velocity, position, force etc. are unchanged.
      *
      * @method Phaser.Physics.Matter.Components.Transform#setRotation
      * @since 3.0.0
      *
-     * @param {number} [radians=0] - [description]
+     * @param {number} [radians=0] - The angle of the body, in radians.
      *
-     * @return {this} This Game Object.
+     * @return {this} This Game Object instance.
      */
     setRotation: function (radians)
     {
@@ -232,12 +237,13 @@ var Transform = {
     },
 
     /**
-     * [description]
+     * Setting fixed rotation sets the Body inertia to Infinity, which stops it
+     * from being able to rotate when forces are applied to it.
      *
      * @method Phaser.Physics.Matter.Components.Transform#setFixedRotation
      * @since 3.0.0
      *
-     * @return {this} This Game Object.
+     * @return {this} This Game Object instance.
      */
     setFixedRotation: function ()
     {
@@ -247,14 +253,15 @@ var Transform = {
     },
 
     /**
-     * [description]
+     * Immediately sets the angle of the Body.
+     * Angular velocity, position, force etc. are unchanged.
      *
      * @method Phaser.Physics.Matter.Components.Transform#setAngle
      * @since 3.0.0
      *
-     * @param {number} [degrees=0] - [description]
+     * @param {number} [degrees=0] - The angle to set, in degrees.
      *
-     * @return {this} This Game Object.
+     * @return {this} This Game Object instance.
      */
     setAngle: function (degrees)
     {
@@ -277,7 +284,7 @@ var Transform = {
      * @param {number} [y=x] - The vertical scale of this Game Object. If not set it will use the x value.
      * @param {Phaser.Math.Vector2} [point] - The point (Vector2) from which scaling will occur.
      *
-     * @return {this} This Game Object.
+     * @return {this} This Game Object instance.
      */
     setScale: function (x, y, point)
     {

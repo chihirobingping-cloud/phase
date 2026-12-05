@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Clamp = require('../math/Clamp');
@@ -12,7 +12,15 @@ var PluginCache = require('../plugins/PluginCache');
 
 /**
  * @classdesc
- * A proxy class to the Global Scene Manager.
+ * The Scene Plugin is the main interface to the Scene Manager and allows you to control
+ * any Scene running in your game. You should always use this plugin. By default, it is
+ * mapped to the Scene property `this.scene`. Meaning, from within a Scene, you can call
+ * methods such as `this.scene.start()`.
+ *
+ * Note that nearly all methods in this class are run on a queue-basis and not
+ * immediately. For example, calling `this.scene.launch('SceneB')` will try to
+ * launch SceneB when the Scene Manager next updates, which is at the start of the game
+ * step. All operations are queued and run in the order in which they are invoked here.
  *
  * @class ScenePlugin
  * @memberof Phaser.Scenes
@@ -49,7 +57,7 @@ var ScenePlugin = new Class({
          * The settings of the Scene this ScenePlugin belongs to.
          *
          * @name Phaser.Scenes.ScenePlugin#settings
-         * @type {Phaser.Scenes.Types.SettingsObject}
+         * @type {Phaser.Types.Scenes.SettingsObject}
          * @since 3.0.0
          */
         this.settings = scene.sys.settings;
@@ -86,7 +94,7 @@ var ScenePlugin = new Class({
          * Transition elapsed timer.
          *
          * @name Phaser.Scenes.ScenePlugin#_elapsed
-         * @type {integer}
+         * @type {number}
          * @private
          * @since 3.5.0
          */
@@ -96,7 +104,7 @@ var ScenePlugin = new Class({
          * Transition elapsed timer.
          *
          * @name Phaser.Scenes.ScenePlugin#_target
-         * @type {?Phaser.Scenes.Scene}
+         * @type {?Phaser.Scene}
          * @private
          * @since 3.5.0
          */
@@ -106,7 +114,7 @@ var ScenePlugin = new Class({
          * Transition duration.
          *
          * @name Phaser.Scenes.ScenePlugin#_duration
-         * @type {integer}
+         * @type {number}
          * @private
          * @since 3.5.0
          */
@@ -188,13 +196,18 @@ var ScenePlugin = new Class({
     /**
      * Shutdown this Scene and run the given one.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#start
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to start.
-     * @param {object} [data] - The Scene data.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to start.
+     * @param {object} [data] - The Scene data. If no value is given it will not overwrite any previous data that may exist.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     start: function (key, data)
     {
@@ -209,12 +222,14 @@ var ScenePlugin = new Class({
     /**
      * Restarts this Scene.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#restart
      * @since 3.4.0
      *
-     * @param {object} [data] - The Scene data.
+     * @param {object} [data] - The Scene data. If no value is given it will not overwrite any previous data that may exist.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     restart: function (data)
     {
@@ -228,6 +243,8 @@ var ScenePlugin = new Class({
 
     /**
      * This will start a transition from the current Scene to the target Scene given.
+     *
+     * The target Scene cannot be the same as the current Scene.
      *
      * The transition will last for the duration specified in milliseconds.
      *
@@ -260,7 +277,7 @@ var ScenePlugin = new Class({
      * @fires Phaser.Scenes.Events#TRANSITION_OUT
      * @since 3.5.0
      *
-     * @param {Phaser.Scenes.Types.SceneTransitionConfig} config - The transition configuration object.
+     * @param {Phaser.Types.Scenes.SceneTransitionConfig} config - The transition configuration object.
      *
      * @return {boolean} `true` is the transition was started, otherwise `false`.
      */
@@ -315,16 +332,23 @@ var ScenePlugin = new Class({
 
         if (target.sys.isSleeping())
         {
-            target.sys.wake();
+            target.sys.wake(GetFastValue(config, 'data'));
         }
         else
         {
             this.manager.start(key, GetFastValue(config, 'data'));
         }
 
-        this.systems.events.emit(Events.TRANSITION_OUT, target, duration);
+        var onStartCallback = GetFastValue(config, 'onStart', null);
 
-        this.systems.events.on(Events.UPDATE, this.step, this);
+        var onStartScope = GetFastValue(config, 'onStartScope', this.scene);
+
+        if (onStartCallback)
+        {
+            onStartCallback.call(onStartScope, this.scene, target, duration);
+        }
+
+        this.systems.events.emit(Events.TRANSITION_OUT, target, duration);
 
         return true;
     },
@@ -392,9 +416,6 @@ var ScenePlugin = new Class({
         var targetSys = this._target.sys;
         var targetSettings = this._target.sys.settings;
 
-        //  Stop the step
-        this.systems.events.off(Events.UPDATE, this.step, this);
-
         //  Notify target scene
         targetSys.events.emit(Events.TRANSITION_COMPLETE, this.scene);
 
@@ -429,12 +450,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#add
      * @since 3.0.0
      *
-     * @param {string} key - The Scene key.
-     * @param {(Phaser.Scene|Phaser.Scenes.Types.SettingsConfig|Phaser.Scenes.Types.CreateSceneFromObjectConfig|function)} sceneConfig - The config for the Scene.
-     * @param {boolean} autoStart - Whether to start the Scene after it's added.
-     * @param {object} [data] - Optional data object. This will be set as Scene.settings.data and passed to `Scene.init`.
+     * @param {string} key - A unique key used to reference the Scene, i.e. `MainMenu` or `Level1`.
+     * @param {(Phaser.Types.Scenes.SceneType)} sceneConfig - The config for the Scene
+     * @param {boolean} [autoStart=false] - If `true` the Scene will be started immediately after being added.
+     * @param {object} [data] - Optional data object. This will be set as `Scene.settings.data` and passed to `Scene.init`, and `Scene.create`.
      *
-     * @return {Phaser.Scene} An instance of the Scene that was added to the Scene Manager.
+     * @return {?Phaser.Scene} The added Scene, if it was added immediately, otherwise `null`.
      */
     add: function (key, sceneConfig, autoStart, data)
     {
@@ -444,13 +465,18 @@ var ScenePlugin = new Class({
     /**
      * Launch the given Scene and run it in parallel with this one.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#launch
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to launch.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to launch.
      * @param {object} [data] - The Scene data.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     launch: function (key, data)
     {
@@ -465,6 +491,8 @@ var ScenePlugin = new Class({
     /**
      * Runs the given Scene, but does not change the state of this Scene.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * If the given Scene is paused, it will resume it. If sleeping, it will wake it.
      * If not running at all, it will be started.
      *
@@ -474,10 +502,13 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#run
      * @since 3.10.0
      *
-     * @param {string} key - The Scene to run.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to run.
      * @param {object} [data] - A data object that will be passed to the Scene and emitted in its ready, wake, or resume events.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     run: function (key, data)
     {
@@ -492,13 +523,18 @@ var ScenePlugin = new Class({
     /**
      * Pause the Scene - this stops the update step from happening but it still renders.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#pause
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to pause.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} [key] - The Scene to pause.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted in its pause event.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     pause: function (key, data)
     {
@@ -512,13 +548,18 @@ var ScenePlugin = new Class({
     /**
      * Resume the Scene - starts the update loop again.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#resume
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to resume.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} [key] - The Scene to resume.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted in its resume event.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     resume: function (key, data)
     {
@@ -532,13 +573,18 @@ var ScenePlugin = new Class({
     /**
      * Makes the Scene sleep (no update, no render) but doesn't shutdown.
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#sleep
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to put to sleep.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} [key] - The Scene to put to sleep.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted in its sleep event.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     sleep: function (key, data)
     {
@@ -552,13 +598,18 @@ var ScenePlugin = new Class({
     /**
      * Makes the Scene wake-up (starts update and render)
      *
+     * This will happen at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#wake
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to wake up.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} [key] - The Scene to wake up.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted in its wake event.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     wake: function (key, data)
     {
@@ -571,24 +622,25 @@ var ScenePlugin = new Class({
 
     /**
      * Makes this Scene sleep then starts the Scene given.
-     * 
-     * No checks are made to see if an instance of the given Scene is already running.
-     * Because Scenes in Phaser are non-exclusive, you are allowed to run multiple
-     * instances of them _at the same time_. This means, calling this function
-     * may launch another instance of the requested Scene if it's already running.
+     *
+     * This will happen at the next Scene Manager update, not immediately.
      *
      * @method Phaser.Scenes.ScenePlugin#switch
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to start.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} key - The Scene to start.
+     * @param {any} [data] - Optional data object to pass to either the Scene `wake` or `start` method.
+     *
+     * @return {this} This Scene Plugin instance.
      */
-    switch: function (key)
+    switch: function (key, data)
     {
         if (key !== this.key)
         {
-            this.manager.queueOp('switch', this.key, key);
+            this.manager.queueOp('switch', this.key, key, data);
         }
 
         return this;
@@ -597,18 +649,24 @@ var ScenePlugin = new Class({
     /**
      * Shutdown the Scene, clearing display list, timers, etc.
      *
+     * This happens at the next Scene Manager update, not immediately.
+     *
      * @method Phaser.Scenes.ScenePlugin#stop
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to stop.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to stop.
+     * @param {any} [data] - Optional data object to pass to Scene.Systems.shutdown.
+     *
+     * @return {this} This Scene Plugin instance.
      */
-    stop: function (key)
+    stop: function (key, data)
     {
         if (key === undefined) { key = this.key; }
 
-        this.manager.queueOp('stop', key);
+        this.manager.queueOp('stop', key, data);
 
         return this;
     },
@@ -619,11 +677,14 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#setActive
      * @since 3.0.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {boolean} value - If `true` the Scene will be resumed. If `false` it will be paused.
-     * @param {string} [key] - The Scene to set the active state of.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to set the active state of.
      * @param {object} [data] - An optional data object that will be passed to the Scene and emitted with its events.
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @return {this} This Scene Plugin instance.
      */
     setActive: function (value, key, data)
     {
@@ -645,10 +706,13 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#setVisible
      * @since 3.0.0
      *
-     * @param {boolean} value - The visible value.
-     * @param {string} [key] - The Scene to set the visible state for.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {boolean} value - The visible value.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to set the visible state for.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     setVisible: function (value, key)
     {
@@ -670,9 +734,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#isSleeping
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is sleeping.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is sleeping, or `null` if no matching Scene was found.
      */
     isSleeping: function (key)
     {
@@ -687,9 +754,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#isActive
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is running.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is running, or `null` if no matching Scene was found.
      */
     isActive: function (key)
     {
@@ -704,9 +774,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#isPaused
      * @since 3.17.0
      *
-     * @param {string} [key] - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is paused.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is paused, or `null` if no matching Scene was found.
      */
     isPaused: function (key)
     {
@@ -721,9 +794,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#isVisible
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to check.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {boolean} Whether the Scene is visible.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to check.
+     *
+     * @return {boolean} Whether the Scene is visible, or `null` if no matching Scene was found.
      */
     isVisible: function (key)
     {
@@ -740,10 +816,13 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#swapPosition
      * @since 3.2.0
      *
-     * @param {string} keyA - The first Scene to swap.
-     * @param {string} [keyB] - The second Scene to swap. If none is given it defaults to this Scene.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} keyA - The first Scene to swap.
+     * @param {(string|Phaser.Scene)} [keyB] - The second Scene to swap. If none is given it defaults to this Scene.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     swapPosition: function (keyA, keyB)
     {
@@ -758,17 +837,21 @@ var ScenePlugin = new Class({
     },
 
     /**
-     * Swaps the position of two scenes in the Scenes list, so that Scene B is directly above Scene A.
+     * Moves a Scene so it is immediately above another Scene in the Scenes list.
+     * If the Scene is already above the other, it isn't moved.
      *
-     * This controls the order in which they are rendered and updated.
+     * This means it will render over the top of the other Scene.
      *
      * @method Phaser.Scenes.ScenePlugin#moveAbove
      * @since 3.2.0
      *
-     * @param {string} keyA - The Scene that Scene B will be moved to be above.
-     * @param {string} [keyB] - The Scene to be moved. If none is given it defaults to this Scene.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} keyA - The Scene that Scene B will be moved to be above.
+     * @param {(string|Phaser.Scene)} [keyB] - The Scene to be moved. If none is given it defaults to this Scene.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     moveAbove: function (keyA, keyB)
     {
@@ -783,17 +866,21 @@ var ScenePlugin = new Class({
     },
 
     /**
-     * Swaps the position of two scenes in the Scenes list, so that Scene B is directly below Scene A.
+     * Moves a Scene so it is immediately below another Scene in the Scenes list.
+     * If the Scene is already below the other, it isn't moved.
      *
-     * This controls the order in which they are rendered and updated.
+     * This means it will render behind the other Scene.
      *
      * @method Phaser.Scenes.ScenePlugin#moveBelow
      * @since 3.2.0
      *
-     * @param {string} keyA - The Scene that Scene B will be moved to be below.
-     * @param {string} [keyB] - The Scene to be moved. If none is given it defaults to this Scene.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [keyA,keyB]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} keyA - The Scene that Scene B will be moved to be below.
+     * @param {(string|Phaser.Scene)} [keyB] - The Scene to be moved. If none is given it defaults to this Scene.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     moveBelow: function (keyA, keyB)
     {
@@ -813,15 +900,18 @@ var ScenePlugin = new Class({
      * The Scene is removed from the local scenes array, it's key is cleared from the keys
      * cache and Scene.Systems.destroy is then called on it.
      *
-     * If the SceneManager is processing the Scenes when this method is called it wil
+     * If the SceneManager is processing the Scenes when this method is called it will
      * queue the operation for the next update sequence.
      *
      * @method Phaser.Scenes.ScenePlugin#remove
      * @since 3.2.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} [key] - The Scene to be removed.
      *
-     * @return {Phaser.Scenes.SceneManager} This SceneManager.
+     * @return {this} This Scene Plugin instance.
      */
     remove: function (key)
     {
@@ -838,9 +928,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#moveUp
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to move.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to move.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     moveUp: function (key)
     {
@@ -857,9 +950,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#moveDown
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to move.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to move.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     moveDown: function (key)
     {
@@ -878,9 +974,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#bringToTop
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to move.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to move.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     bringToTop: function (key)
     {
@@ -899,9 +998,12 @@ var ScenePlugin = new Class({
      * @method Phaser.Scenes.ScenePlugin#sendToBack
      * @since 3.0.0
      *
-     * @param {string} [key] - The Scene to move.
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
      *
-     * @return {Phaser.Scenes.ScenePlugin} This ScenePlugin object.
+     * @param {(string|Phaser.Scene)} [key] - The Scene to move.
+     *
+     * @return {this} This Scene Plugin instance.
      */
     sendToBack: function (key)
     {
@@ -915,10 +1017,14 @@ var ScenePlugin = new Class({
     /**
      * Retrieve a Scene.
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     * @genericUse {T} - [$return]
+     *
      * @method Phaser.Scenes.ScenePlugin#get
      * @since 3.0.0
      *
-     * @param {string} key - The Scene to retrieve.
+     * @param {(string|Phaser.Scene)} key - The Scene to retrieve.
      *
      * @return {Phaser.Scene} The Scene.
      */
@@ -928,14 +1034,40 @@ var ScenePlugin = new Class({
     },
 
     /**
+     * Return the status of the Scene.
+     *
+     * @method Phaser.Scenes.ScenePlugin#getStatus
+     * @since 3.60.0
+     *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
+     * @param {(string|Phaser.Scene)} key - The Scene to get the status from.
+     *
+     * @return {number} The Scene status. This maps to the `Phaser.Scene` constants, such as `Phaser.Scene.LOADING`.
+     */
+    getStatus: function (key)
+    {
+        var scene = this.manager.getScene(key);
+
+        if (scene)
+        {
+            return scene.sys.getStatus();
+        }
+    },
+
+    /**
      * Retrieves the numeric index of a Scene in the Scenes list.
      *
      * @method Phaser.Scenes.ScenePlugin#getIndex
      * @since 3.7.0
      *
+     * @generic {Phaser.Scene} T
+     * @genericUse {(T|string)} - [key]
+     *
      * @param {(string|Phaser.Scene)} [key] - The Scene to get the index of.
      *
-     * @return {integer} The index of the Scene.
+     * @return {number} The index of the Scene.
      */
     getIndex: function (key)
     {
@@ -946,6 +1078,7 @@ var ScenePlugin = new Class({
 
     /**
      * The Scene that owns this plugin is shutting down.
+     *
      * We need to kill and reset all internal properties as well as stop listening to Scene events.
      *
      * @method Phaser.Scenes.ScenePlugin#shutdown
@@ -957,12 +1090,12 @@ var ScenePlugin = new Class({
         var eventEmitter = this.systems.events;
 
         eventEmitter.off(Events.SHUTDOWN, this.shutdown, this);
-        eventEmitter.off(Events.POST_UPDATE, this.step, this);
         eventEmitter.off(Events.TRANSITION_OUT);
     },
 
     /**
      * The Scene that owns this plugin is being destroyed.
+     *
      * We need to shutdown and then kill off all external references.
      *
      * @method Phaser.Scenes.ScenePlugin#destroy

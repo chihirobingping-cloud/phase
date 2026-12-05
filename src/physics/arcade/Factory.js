@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var ArcadeImage = require('./ArcadeImage');
@@ -65,10 +65,10 @@ var Factory = new Class({
      * @method Phaser.Physics.Arcade.Factory#collider
      * @since 3.0.0
      *
-     * @param {(Phaser.GameObjects.GameObject|Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group|Phaser.GameObjects.Group[])} object1 - The first object to check for collision.
-     * @param {(Phaser.GameObjects.GameObject|Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group|Phaser.GameObjects.Group[])} object2 - The second object to check for collision.
-     * @param {ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object to check for collision.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
      * @param {*} [callbackContext] - The scope in which to call the callbacks.
      *
      * @return {Phaser.Physics.Arcade.Collider} The Collider that was created.
@@ -84,10 +84,10 @@ var Factory = new Class({
      * @method Phaser.Physics.Arcade.Factory#overlap
      * @since 3.0.0
      *
-     * @param {(Phaser.GameObjects.GameObject|Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group|Phaser.GameObjects.Group[])} object1 - The first object to check for overlap.
-     * @param {(Phaser.GameObjects.GameObject|Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group|Phaser.GameObjects.Group[])} object2 - The second object to check for overlap.
-     * @param {ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
-     * @param {ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object1 - The first object to check for overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadeColliderType} object2 - The second object to check for overlap.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [collideCallback] - The callback to invoke when the two objects collide.
+     * @param {Phaser.Types.Physics.Arcade.ArcadePhysicsCallback} [processCallback] - The callback to invoke when the two objects collide. Must return a boolean.
      * @param {*} [callbackContext] - The scope in which to call the callbacks.
      *
      * @return {Phaser.Physics.Arcade.Collider} The Collider that was created.
@@ -103,10 +103,12 @@ var Factory = new Class({
      * @method Phaser.Physics.Arcade.Factory#existing
      * @since 3.0.0
      *
+     * @generic {Phaser.GameObjects.GameObject} G - [gameObject,$return]
+     *
      * @param {Phaser.GameObjects.GameObject} gameObject - A Game Object.
      * @param {boolean} [isStatic=false] - Create a Static body (true) or Dynamic body (false).
      *
-     * @return {Phaser.GameObjects.GameObject} The Game Object.
+     * @return {Phaser.Types.Physics.Arcade.GameObjectWithBody} The Game Object.
      */
     existing: function (gameObject, isStatic)
     {
@@ -118,58 +120,6 @@ var Factory = new Class({
     },
 
     /**
-     * Creates a new Dynamic Body and adds it to the World.
-     * 
-     * This Body it not tied to a Game Object, which means it will not render in the game, but can
-     * still be used for collision and overlap events, and be moved, accelerated and so on just like
-     * a regular body can.
-     *
-     * @method Phaser.Physics.Arcade.Factory#body
-     * @since 3.17.0
-     *
-     * @param {number} x - The horizontal position of this Body in the physics world.
-     * @param {number} y - The vertical position of this Body in the physics world.
-     * @param {number} width - The width of the Body in pixels.
-     * @param {number} height - The height of the Body in pixels.
-     *
-     * @return {Phaser.Physics.Arcade.Body} The Body that was created.
-     */
-    body: function (x, y, width, height)
-    {
-        var body = new Body(this.world, null, x, y, width, height);
-
-        this.world.add(body);
-
-        return body;
-    },
-
-    /**
-     * Creates a new Static Body and adds it to the World.
-     * 
-     * This Body it not tied to a Game Object, which means it will not render in the game, but can
-     * still be used for collision and overlap events, and be moved, accelerated and so on just like
-     * a regular body can.
-     *
-     * @method Phaser.Physics.Arcade.Factory#staticBody
-     * @since 3.17.0
-     *
-     * @param {number} x - The horizontal position of this Body in the physics world.
-     * @param {number} y - The vertical position of this Body in the physics world.
-     * @param {number} width - The width of the Body in pixels.
-     * @param {number} height - The height of the Body in pixels.
-     *
-     * @return {Phaser.Physics.Arcade.StaticBody} The Body that was created.
-     */
-    staticBody: function (x, y, width, height)
-    {
-        var body = new StaticBody(this.world, null, x, y, width, height);
-
-        this.world.add(body);
-
-        return body;
-    },
-
-    /**
      * Creates a new Arcade Image object with a Static body.
      *
      * @method Phaser.Physics.Arcade.Factory#staticImage
@@ -177,10 +127,10 @@ var Factory = new Class({
      *
      * @param {number} x - The horizontal position of this Game Object in the world.
      * @param {number} y - The vertical position of this Game Object in the world.
-     * @param {string} texture - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
-     * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+     * @param {(string|Phaser.Textures.Texture)} texture - The key, or instance of the Texture this Game Object will use to render with, as stored in the Texture Manager.
+     * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
      *
-     * @return {Phaser.Physics.Arcade.Image} The Image object that was created.
+     * @return {Phaser.Types.Physics.Arcade.ImageWithStaticBody} The Image object that was created.
      */
     staticImage: function (x, y, key, frame)
     {
@@ -201,10 +151,10 @@ var Factory = new Class({
      *
      * @param {number} x - The horizontal position of this Game Object in the world.
      * @param {number} y - The vertical position of this Game Object in the world.
-     * @param {string} texture - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
-     * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+     * @param {(string|Phaser.Textures.Texture)} texture - The key, or instance of the Texture this Game Object will use to render with, as stored in the Texture Manager.
+     * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
      *
-     * @return {Phaser.Physics.Arcade.Image} The Image object that was created.
+     * @return {Phaser.Types.Physics.Arcade.ImageWithDynamicBody} The Image object that was created.
      */
     image: function (x, y, key, frame)
     {
@@ -225,10 +175,10 @@ var Factory = new Class({
      *
      * @param {number} x - The horizontal position of this Game Object in the world.
      * @param {number} y - The vertical position of this Game Object in the world.
-     * @param {string} texture - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
-     * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+     * @param {(string|Phaser.Textures.Texture)} texture - The key, or instance of the Texture this Game Object will use to render with, as stored in the Texture Manager.
+     * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
      *
-     * @return {Phaser.Physics.Arcade.Sprite} The Sprite object that was created.
+     * @return {Phaser.Types.Physics.Arcade.SpriteWithStaticBody} The Sprite object that was created.
      */
     staticSprite: function (x, y, key, frame)
     {
@@ -251,9 +201,9 @@ var Factory = new Class({
      * @param {number} x - The horizontal position of this Game Object in the world.
      * @param {number} y - The vertical position of this Game Object in the world.
      * @param {string} key - The key of the Texture this Game Object will use to render with, as stored in the Texture Manager.
-     * @param {(string|integer)} [frame] - An optional frame from the Texture this Game Object is rendering with.
+     * @param {(string|number)} [frame] - An optional frame from the Texture this Game Object is rendering with.
      *
-     * @return {Phaser.Physics.Arcade.Sprite} The Sprite object that was created.
+     * @return {Phaser.Types.Physics.Arcade.SpriteWithDynamicBody} The Sprite object that was created.
      */
     sprite: function (x, y, key, frame)
     {
@@ -274,8 +224,8 @@ var Factory = new Class({
      * @method Phaser.Physics.Arcade.Factory#staticGroup
      * @since 3.0.0
      *
-     * @param {(Phaser.GameObjects.GameObject[]|Phaser.GameObjects.Group.Types.GroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
-     * @param {Phaser.GameObjects.Group.Types.GroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig} [config] - Settings for this group.
+     * @param {(Phaser.GameObjects.GameObject[]|Phaser.Types.GameObjects.Group.GroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
+     * @param {Phaser.Types.GameObjects.Group.GroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig} [config] - Settings for this group.
      *
      * @return {Phaser.Physics.Arcade.StaticGroup} The Static Group object that was created.
      */
@@ -291,14 +241,78 @@ var Factory = new Class({
      * @method Phaser.Physics.Arcade.Factory#group
      * @since 3.0.0
      *
-     * @param {(Phaser.GameObjects.GameObject[]|Phaser.Physics.Arcade.Types.PhysicsGroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
-     * @param {Phaser.Physics.Arcade.Types.PhysicsGroupConfig|Phaser.GameObjects.Group.Types.GroupCreateConfig} [config] - Settings for this group.
+     * @param {(Phaser.GameObjects.GameObject[]|Phaser.Types.Physics.Arcade.PhysicsGroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig)} [children] - Game Objects to add to this group; or the `config` argument.
+     * @param {Phaser.Types.Physics.Arcade.PhysicsGroupConfig|Phaser.Types.GameObjects.Group.GroupCreateConfig} [config] - Settings for this group.
      *
      * @return {Phaser.Physics.Arcade.Group} The Group object that was created.
      */
     group: function (children, config)
     {
         return this.sys.updateList.add(new PhysicsGroup(this.world, this.world.scene, children, config));
+    },
+
+    /**
+     * Creates a new physics Body with the given position and size.
+     *
+     * This Body is not associated with any Game Object, but still exists within the world
+     * and can be tested for collision, have velocity, etc.
+     *
+     * @method Phaser.Physics.Arcade.Factory#body
+     * @since 3.60.0
+     *
+     * @param {number} x - The horizontal position of this Body in the physics world.
+     * @param {number} y - The vertical position of this Body in the physics world.
+     * @param {number} [width=64] - The width of the Body in pixels. Cannot be negative or zero.
+     * @param {number} [height=64] - The height of the Body in pixels. Cannot be negative or zero.
+     *
+     * @return {Phaser.Physics.Arcade.Body} The Body that was created.
+     */
+    body: function (x, y, width, height)
+    {
+        var body = new Body(this.world);
+
+        body.position.set(x, y);
+
+        if (width && height)
+        {
+            body.setSize(width, height);
+        }
+
+        this.world.add(body, CONST.DYNAMIC_BODY);
+
+        return body;
+    },
+
+    /**
+     * Creates a new static physics Body with the given position and size.
+     *
+     * This Body is not associated with any Game Object, but still exists within the world
+     * and can be tested for collision, etc.
+     *
+     * @method Phaser.Physics.Arcade.Factory#staticBody
+     * @since 3.60.0
+     *
+     * @param {number} x - The horizontal position of this Body in the physics world.
+     * @param {number} y - The vertical position of this Body in the physics world.
+     * @param {number} [width=64] - The width of the Body in pixels. Cannot be negative or zero.
+     * @param {number} [height=64] - The height of the Body in pixels. Cannot be negative or zero.
+     *
+     * @return {Phaser.Physics.Arcade.StaticBody} The Static Body that was created.
+     */
+    staticBody: function (x, y, width, height)
+    {
+        var body = new StaticBody(this.world);
+
+        body.position.set(x, y);
+
+        if (width && height)
+        {
+            body.setSize(width, height);
+        }
+
+        this.world.add(body, CONST.STATIC_BODY);
+
+        return body;
     },
 
     /**

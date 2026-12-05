@@ -1,13 +1,14 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
 var Contains = require('./Contains');
 var GetPoint = require('./GetPoint');
 var GetPoints = require('./GetPoints');
+var GEOM_CONST = require('../const');
 var Line = require('../line/Line');
 var Random = require('./Random');
 
@@ -35,6 +36,17 @@ var Rectangle = new Class({
         if (y === undefined) { y = 0; }
         if (width === undefined) { width = 0; }
         if (height === undefined) { height = 0; }
+
+        /**
+         * The geometry constant type of this object: `GEOM_CONST.RECTANGLE`.
+         * Used for fast type comparisons.
+         *
+         * @name Phaser.Geom.Rectangle#type
+         * @type {number}
+         * @readonly
+         * @since 3.19.0
+         */
+        this.type = GEOM_CONST.RECTANGLE;
 
         /**
          * The X coordinate of the top left corner of the Rectangle.
@@ -95,9 +107,9 @@ var Rectangle = new Class({
 
     /**
      * Calculates the coordinates of a point at a certain `position` on the Rectangle's perimeter.
-     * 
+     *
      * The `position` is a fraction between 0 and 1 which defines how far into the perimeter the point is.
-     * 
+     *
      * A value of 0 or 1 returns the point at the top left corner of the rectangle, while a value of 0.5 returns the point at the bottom right corner of the rectangle. Values between 0 and 0.5 are on the top or the right side and values between 0.5 and 1 are on the bottom or the left side.
      *
      * @method Phaser.Geom.Rectangle#getPoint
@@ -123,7 +135,7 @@ var Rectangle = new Class({
      *
      * @generic {Phaser.Geom.Point[]} O - [output,$return]
      *
-     * @param {integer} quantity - The number of points to return. Set to `false` or 0 to return an arbitrary number of points (`perimeter / stepRate`) evenly spaced around the Rectangle based on the `stepRate`.
+     * @param {number} quantity - The number of points to return. Set to `false` or 0 to return an arbitrary number of points (`perimeter / stepRate`) evenly spaced around the Rectangle based on the `stepRate`.
      * @param {number} [stepRate] - If `quantity` is 0, determines the normalized distance between each returned point.
      * @param {(array|Phaser.Geom.Point[])} [output] - An array to which to append the points.
      *
@@ -162,7 +174,7 @@ var Rectangle = new Class({
      * @param {number} width - The width of the Rectangle.
      * @param {number} height - The height of the Rectangle.
      *
-     * @return {Phaser.Geom.Rectangle} This Rectangle object.
+     * @return {this} This Rectangle object.
      */
     setTo: function (x, y, width, height)
     {
@@ -180,7 +192,7 @@ var Rectangle = new Class({
      * @method Phaser.Geom.Rectangle#setEmpty
      * @since 3.0.0
      *
-     * @return {Phaser.Geom.Rectangle} This Rectangle object.
+     * @return {this} This Rectangle object.
      */
     setEmpty: function ()
     {
@@ -196,7 +208,7 @@ var Rectangle = new Class({
      * @param {number} x - The X coordinate of the top left corner of the Rectangle.
      * @param {number} [y=x] - The Y coordinate of the top left corner of the Rectangle.
      *
-     * @return {Phaser.Geom.Rectangle} This Rectangle object.
+     * @return {this} This Rectangle object.
      */
     setPosition: function (x, y)
     {
@@ -217,7 +229,7 @@ var Rectangle = new Class({
      * @param {number} width - The width to set the Rectangle to.
      * @param {number} [height=width] - The height to set the Rectangle to.
      *
-     * @return {Phaser.Geom.Rectangle} This Rectangle object.
+     * @return {this} This Rectangle object.
      */
     setSize: function (width, height)
     {

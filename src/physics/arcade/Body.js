@@ -1,23 +1,17 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
-var ArrayAdd = require('../../utils/array/Add');
-var BaseBody = require('./BaseBody');
-var CheckOverlap = require('./CheckOverlap');
-var Clamp = require('../../math/Clamp');
 var Class = require('../../utils/Class');
+var CollisionComponent = require('./components/Collision');
 var CONST = require('./const');
-var DistanceBetween = require('../../math/distance/DistanceBetween');
 var Events = require('./events');
-var FuzzyEqual = require('../../math/fuzzy/Equal');
-var FuzzyGreaterThan = require('../../math/fuzzy/GreaterThan');
-var FuzzyLessThan = require('../../math/fuzzy/LessThan');
-var OverlapRect = require('./components/OverlapRect');
 var RadToDeg = require('../../math/RadToDeg');
 var Rectangle = require('../../geom/rectangle/Rectangle');
+var RectangleContains = require('../../geom/rectangle/Contains');
+var SetCollisionObject = require('./SetCollisionObject');
 var Vector2 = require('../../math/Vector2');
 
 /**
@@ -27,37 +21,81 @@ var Vector2 = require('../../math/Vector2');
  * Its static counterpart is {@link Phaser.Physics.Arcade.StaticBody}.
  *
  * @class Body
- * @extends Phaser.Physics.Arcade.BaseBody
  * @memberof Phaser.Physics.Arcade
  * @constructor
  * @since 3.0.0
  *
+ * @extends Phaser.Physics.Arcade.Components.Collision
+ *
  * @param {Phaser.Physics.Arcade.World} world - The Arcade Physics simulation this Body belongs to.
- * @param {Phaser.GameObjects.GameObject} gameObject - The Game Object this Body belongs to.
+ * @param {Phaser.GameObjects.GameObject} [gameObject] - The Game Object this Body belongs to. As of Phaser 3.60 this is now optional.
  */
 var Body = new Class({
 
-    Extends: BaseBody,
+    Mixins: [
+        CollisionComponent
+    ],
 
     initialize:
 
-    function Body (world, gameObject, x, y, width, height)
+    function Body (world, gameObject)
     {
-        BaseBody.call(this, world, gameObject, CONST.DYNAMIC_BODY, x, y, width, height);
+        var width = 64;
+        var height = 64;
 
-        if (!gameObject)
+        var dummyGameObject = {
+            x: 0,
+            y: 0,
+            angle: 0,
+            rotation: 0,
+            scaleX: 1,
+            scaleY: 1,
+            displayOriginX: 0,
+            displayOriginY: 0
+        };
+
+        var hasGameObject = (gameObject !== undefined);
+
+        if (hasGameObject && gameObject.displayWidth)
         {
-            gameObject = {
-                x: x,
-                y: y,
-                angle: 0,
-                rotation: 0,
-                scaleX: 1,
-                scaleY: 1,
-                displayOriginX: 0.5,
-                displayOriginY: 0.5
-            };
+            width = gameObject.displayWidth;
+            height = gameObject.displayHeight;
         }
+
+        if (!hasGameObject)
+        {
+            gameObject = dummyGameObject;
+        }
+
+        /**
+         * The Arcade Physics simulation this Body belongs to.
+         *
+         * @name Phaser.Physics.Arcade.Body#world
+         * @type {Phaser.Physics.Arcade.World}
+         * @since 3.0.0
+         */
+        this.world = world;
+
+        /**
+         * The Game Object this Body belongs to.
+         *
+         * As of Phaser 3.60 this is now optional and can be undefined.
+         *
+         * @name Phaser.Physics.Arcade.Body#gameObject
+         * @type {Phaser.GameObjects.GameObject}
+         * @since 3.0.0
+         */
+        this.gameObject = (hasGameObject) ? gameObject : undefined;
+
+        /**
+         * A quick-test flag that signifies this is a Body, used in the World collision handler.
+         *
+         * @name Phaser.Physics.Arcade.Body#isBody
+         * @type {boolean}
+         * @readonly
+         * @since 3.60.0
+         */
+        this.isBody = true;
 
         /**
          * Transformations applied to this Body.
@@ -77,6 +115,106 @@ var Body = new Class({
         };
 
         /**
+         * Whether the Body is drawn to the debug display.
+         *
+         * @name Phaser.Physics.Arcade.Body#debugShowBody
+         * @type {boolean}
+         * @since 3.0.0
+         */
+        this.debugShowBody = world.defaults.debugShowBody;
+
+        /**
+         * Whether the Body's velocity is drawn to the debug display.
+         *
+         * @name Phaser.Physics.Arcade.Body#debugShowVelocity
+         * @type {boolean}
+         * @since 3.0.0
+         */
+        this.debugShowVelocity = world.defaults.debugShowVelocity;
+
+        /**
+         * The color of this Body on the debug display.
+         *
+         * @name Phaser.Physics.Arcade.Body#debugBodyColor
+         * @type {number}
+         * @since 3.0.0
+         */
+        this.debugBodyColor = world.defaults.bodyDebugColor;
+
+        /**
+         * Whether this Body is updated by the physics simulation.
+         *
+         * @name Phaser.Physics.Arcade.Body#enable
+         * @type {boolean}
+         * @default true
+         * @since 3.0.0
+         */
+        this.enable = true;
+
+        /**
+         * Whether this Body is circular (true) or rectangular (false).
+         *
+         * @name Phaser.Physics.Arcade.Body#isCircle
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.Body#setCircle
+         */
+        this.isCircle = false;
+
+        /**
+         * If this Body is circular, this is the unscaled radius of the Body, as set by setCircle(), in source pixels.
+         * The true radius is equal to `halfWidth`.
+         *
+         * @name Phaser.Physics.Arcade.Body#radius
+         * @type {number}
+         * @default 0
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.Body#setCircle
+         */
+        this.radius = 0;
+
+        /**
+         * The offset of this Body's position from its Game Object's position, in source pixels.
+         *
+         * @name Phaser.Physics.Arcade.Body#offset
+         * @type {Phaser.Math.Vector2}
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.Body#setOffset
+         */
+        this.offset = new Vector2();
+
+        /**
+         * The position of this Body within the simulation.
+         *
+         * @name Phaser.Physics.Arcade.Body#position
+         * @type {Phaser.Math.Vector2}
+         * @since 3.0.0
+         */
+        this.position = new Vector2(
+            gameObject.x - gameObject.scaleX * gameObject.displayOriginX,
+            gameObject.y - gameObject.scaleY * gameObject.displayOriginY
+        );
+
+        /**
+         * The position of this Body during the previous step.
+         *
+         * @name Phaser.Physics.Arcade.Body#prev
+         * @type {Phaser.Math.Vector2}
+         * @since 3.0.0
+         */
+        this.prev = this.position.clone();
+
+        /**
+         * The position of this Body during the previous frame.
+         *
+         * @name Phaser.Physics.Arcade.Body#prevFrame
+         * @type {Phaser.Math.Vector2}
+         * @since 3.20.0
+         */
+        this.prevFrame = this.position.clone();
+
+        /**
          * Whether this Body's `rotation` is affected by its angular acceleration and angular velocity.
          *
          * @name Phaser.Physics.Arcade.Body#allowRotation
@@ -89,7 +227,7 @@ var Body = new Class({
         /**
          * This body's rotation, in degrees, based on its angular acceleration and angular velocity.
          * The Body's rotation controls the `angle` of its Game Object.
-         * It doesn't rotate the Body's boundary, which is always an axis-aligned rectangle or a circle.
+         * It doesn't rotate the Body's own geometry, which is always an axis-aligned rectangle or a circle.
          *
          * @name Phaser.Physics.Arcade.Body#rotation
          * @type {number}
@@ -98,13 +236,39 @@ var Body = new Class({
         this.rotation = gameObject.angle;
 
         /**
-         * The Body's rotation, in degrees, during the previous step.
+         * The Body rotation, in degrees, during the previous step.
          *
          * @name Phaser.Physics.Arcade.Body#preRotation
          * @type {number}
          * @since 3.0.0
          */
         this.preRotation = gameObject.angle;
+
+        /**
+         * The width of the Body, in pixels.
+         * If the Body is circular, this is also the diameter.
+         * If you wish to change the width use the `Body.setSize` method.
+         *
+         * @name Phaser.Physics.Arcade.Body#width
+         * @type {number}
+         * @readonly
+         * @default 64
+         * @since 3.0.0
+         */
+        this.width = width;
+
+        /**
+         * The height of the Body, in pixels.
+         * If the Body is circular, this is also the diameter.
+         * If you wish to change the height use the `Body.setSize` method.
+         *
+         * @name Phaser.Physics.Arcade.Body#height
+         * @type {number}
+         * @readonly
+         * @default 64
+         * @since 3.0.0
+         */
+        this.height = height;
 
         /**
          * The unscaled width of the Body, in source pixels, as set by setSize().
@@ -115,7 +279,7 @@ var Body = new Class({
          * @since 3.0.0
          * @see Phaser.Physics.Arcade.Body#setSize
          */
-        this.sourceWidth = this.width;
+        this.sourceWidth = width;
 
         /**
          * The unscaled height of the Body, in source pixels, as set by setSize().
@@ -126,13 +290,41 @@ var Body = new Class({
          * @since 3.0.0
          * @see Phaser.Physics.Arcade.Body#setSize
          */
-        this.sourceHeight = this.height;
+        this.sourceHeight = height;
 
         if (gameObject.frame)
         {
             this.sourceWidth = gameObject.frame.realWidth;
             this.sourceHeight = gameObject.frame.realHeight;
         }
+
+        /**
+         * Half the Body's width, in pixels.
+         *
+         * @name Phaser.Physics.Arcade.Body#halfWidth
+         * @type {number}
+         * @since 3.0.0
+         */
+        this.halfWidth = Math.abs(width / 2);
+
+        /**
+         * Half the Body's height, in pixels.
+         *
+         * @name Phaser.Physics.Arcade.Body#halfHeight
+         * @type {number}
+         * @since 3.0.0
+         */
+        this.halfHeight = Math.abs(height / 2);
+
+        /**
+         * The center of the Body.
+         * The midpoint of its `position` (top-left corner) and its bottom-right corner.
+         *
+         * @name Phaser.Physics.Arcade.Body#center
+         * @type {Phaser.Math.Vector2}
+         * @since 3.0.0
+         */
+        this.center = new Vector2(this.position.x + this.halfWidth, this.position.y + this.halfHeight);
 
         /**
          * The Body's velocity, in pixels per second.
@@ -144,94 +336,16 @@ var Body = new Class({
         this.velocity = new Vector2();
 
         /**
-         * The minimum velocity a body can move before it won't rebound and is considered for sleep.
-         * The default is 15 but you may wish to change this based on game type.
+         * The Body's change in position (due to velocity) at the last step, in pixels.
          *
-         * @name Phaser.Physics.Arcade.Body#minVelocity
+         * The size of this value depends on the simulation's step rate.
+         *
+         * @name Phaser.Physics.Arcade.Body#newVelocity
          * @type {Phaser.Math.Vector2}
-         * @since 3.17.0
-         */
-        this.minVelocity = new Vector2(15, 15);
-
-        /**
-         * The Body's velocity in the previous frame, in pixels per second.
-         *
-         * @name Phaser.Physics.Arcade.Body#prevVelocity
-         * @type {Phaser.Math.Vector2}
-         * @since 3.17.0
-         */
-        this.prevVelocity = new Vector2();
-
-        /**
-         * Is the Body asleep?
-         *
-         * @name Phaser.Physics.Arcade.Body#sleeping
-         * @type {boolean}
          * @readonly
-         * @since 3.17.0
+         * @since 3.0.0
          */
-        this.sleeping = false;
-
-        /**
-         * Internal sleep tracking property.
-         *
-         * @name Phaser.Physics.Arcade.Body#_sleep
-         * @private
-         * @type {integer}
-         * @since 3.17.0
-         */
-        this._sleep = 0;
-
-        /**
-         * The number of iterations before this body can fall asleep.
-         *
-         * @name Phaser.Physics.Arcade.Body#sleepIterations
-         * @type {integer}
-         * @since 3.17.0
-         */
-        this.sleepIterations = 60;
-
-        /**
-         * Can this Body ever fall asleep? Typically you should leave this as `true`, but some
-         * bodies, such as those under the control of tweens, should never sleep.
-         *
-         * @name Phaser.Physics.Arcade.Body#canSleep
-         * @type {boolean}
-         * @since 3.17.0
-         */
-        this.canSleep = true;
-
-        /**
-         * The position this Body will be forced to assume during postUpdate, if any.
-         * 
-         * 0 = none
-         * 1 = soft up
-         * 2 = soft down
-         * 3 = soft left
-         * 4 = soft right
-         * 5 = world bounds
-         * 6 = hard up
-         * 7 = hard down
-         * 8 = hard left
-         * 9 = hard right
-         * 10 = riding
-         *
-         * @name Phaser.Physics.Arcade.Body#forcePosition
-         * @private
-         * @type {integer}
-         * @since 3.17.0
-         */
-        this.forcePosition = 0;
-
-        /**
-         * The Body this one will snap to during postUpdate.
-         *
-         * @name Phaser.Physics.Arcade.Body#snapTo
-         * @private
-         * @type {Phaser.Physics.Arcade.Body}
-         * @since 3.17.0
-         */
-        this.snapTo = null;
+        this.newVelocity = new Vector2();
 
         /**
          * The Body's absolute maximum change in position, in pixels per step.
@@ -262,21 +376,36 @@ var Body = new Class({
         this.allowDrag = true;
 
         /**
-         * Absolute loss of velocity due to movement, in pixels per second squared.
-         * The x and y components are applied separately.
+         * When `useDamping` is false (the default), this is absolute loss of velocity due to movement, in pixels per second squared.
          *
-         * When `useDamping` is true, this is 1 minus the damping factor.
+         * When `useDamping` is true, this is a damping multiplier between 0 and 1.
+         * A value of 0 means the Body stops instantly.
+         * A value of 0.01 mean the Body keeps 1% of its velocity per second, losing 99%.
+         * A value of 0.1 means the Body keeps 10% of its velocity per second, losing 90%.
          * A value of 1 means the Body loses no velocity.
-         * A value of 0.95 means the Body loses 5% of its velocity per step.
-         * A value of 0.5 means the Body loses 50% of its velocity per step.
+         * You can use very small values (e.g., 0.001) to stop the Body quickly.
+         *
+         * The x and y components are applied separately.
          *
          * Drag is applied only when `acceleration` is zero.
          *
          * @name Phaser.Physics.Arcade.Body#drag
-         * @type {(Phaser.Math.Vector2|number)}
+         * @type {Phaser.Math.Vector2}
          * @since 3.0.0
          */
         this.drag = new Vector2();
+
+        /**
+         * Whether this Body's position is affected by gravity (local or world).
+         *
+         * @name Phaser.Physics.Arcade.Body#allowGravity
+         * @type {boolean}
+         * @default true
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.Body#gravity
+         * @see Phaser.Physics.Arcade.World#gravity
+         */
+        this.allowGravity = true;
 
         /**
          * Acceleration due to gravity (specific to this Body), in pixels per second squared.
@@ -310,7 +439,55 @@ var Body = new Class({
         this.worldBounce = null;
 
         /**
-         * The Body's absolute maximum velocity, in pixels per second.
+         * The rectangle used for world boundary collisions.
+         *
+         * By default it is set to the world boundary rectangle. Or, if this Body was
+         * created by a Physics Group, then whatever rectangle that Group defined.
+         *
+         * You can also change it by using the `Body.setBoundsRectangle` method.
+         *
+         * @name Phaser.Physics.Arcade.Body#customBoundsRectangle
+         * @type {Phaser.Geom.Rectangle}
+         * @since 3.20
+         */
+        this.customBoundsRectangle = world.bounds;
+
+        /**
+         * Whether the simulation emits a `worldbounds` event when this Body collides with the world boundary
+         * (and `collideWorldBounds` is also true).
+         *
+         * @name Phaser.Physics.Arcade.Body#onWorldBounds
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.World#WORLD_BOUNDS
+         */
+        this.onWorldBounds = false;
+
+        /**
+         * Whether the simulation emits a `collide` event when this Body collides with another.
+         *
+         * @name Phaser.Physics.Arcade.Body#onCollide
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.World#COLLIDE
+         */
+        this.onCollide = false;
+
+        /**
+         * Whether the simulation emits an `overlap` event when this Body overlaps with another.
+         *
+         * @name Phaser.Physics.Arcade.Body#onOverlap
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         * @see Phaser.Physics.Arcade.World#OVERLAP
+         */
+        this.onOverlap = false;
+
+        /**
+         * The absolute maximum velocity of this body, in pixels per second.
          * The horizontal and vertical components are applied separately.
          *
          * @name Phaser.Physics.Arcade.Body#maxVelocity
@@ -320,23 +497,24 @@ var Body = new Class({
         this.maxVelocity = new Vector2(10000, 10000);
 
         /**
-         * The maximum speed this Body is allowed to reach.
-         * 
+         * The maximum speed this Body is allowed to reach, in pixels per second.
+         *
          * If not negative it limits the scalar value of speed.
-         * 
-         * Any negative value means no maximum is being applied.
-         * 
+         *
+         * Any negative value means no maximum is being applied (the default).
+         *
          * @name Phaser.Physics.Arcade.Body#maxSpeed
          * @type {number}
-         * @since 3.16.0 
+         * @default -1
+         * @since 3.16.0
          */
         this.maxSpeed = -1;
 
         /**
          * If this Body is `immovable` and in motion, `friction` is the proportion of this Body's motion received by the riding Body on each axis, relative to 1.
-         * The default value (1, 0) moves the riding Body horizontally in equal proportion to this Body and vertically not at all.
          * The horizontal component (x) is applied only when two colliding Bodies are separated vertically.
          * The vertical component (y) is applied only when two colliding Bodies are separated horizontally.
+         * The default value (1, 0) moves the riding Body horizontally in equal proportion to this Body and vertically not at all.
          *
          * @name Phaser.Physics.Arcade.Body#friction
          * @type {Phaser.Math.Vector2}
@@ -352,8 +530,8 @@ var Body = new Class({
          * by using damping, avoiding the axis-drift that is prone with linear deceleration.
          *
          * If you enable this property then you should use far smaller `drag` values than with linear, as
-         * they are used as a multiplier on the velocity. Values such as 0.95 will give a nice slow
-         * deceleration, where-as smaller values, such as 0.5 will stop an object almost immediately.
+         * they are used as a multiplier on the velocity. Values such as 0.05 will give a nice slow
+         * deceleration.
          *
          * @name Phaser.Physics.Arcade.Body#useDamping
          * @type {boolean}
@@ -405,7 +583,18 @@ var Body = new Class({
         this.maxAngular = 1000;
 
         /**
-         * The calculated angle of this Body's velocity vector, in degrees, during the last step.
+         * The Body's inertia, relative to a default unit (1).
+         * With `bounce`, this affects the exchange of momentum (velocities) during collisions.
+         *
+         * @name Phaser.Physics.Arcade.Body#mass
+         * @type {number}
+         * @default 1
+         * @since 3.0.0
+         */
+        this.mass = 1;
+
+        /**
+         * The calculated angle of this Body's velocity vector, in radians, during the last step.
          *
          * @name Phaser.Physics.Arcade.Body#angle
          * @type {number}
@@ -426,13 +615,73 @@ var Body = new Class({
 
         /**
          * The direction of the Body's velocity, as calculated during the last step.
-         * If the Body is moving on both axes (diagonally), this describes motion on the vertical axis only.
+         * This is a numeric constant value (FACING_UP, FACING_DOWN, FACING_LEFT, FACING_RIGHT).
+         * If the Body is moving on both axes, this describes motion on the vertical axis only.
          *
          * @name Phaser.Physics.Arcade.Body#facing
-         * @type {integer}
+         * @type {number}
          * @since 3.0.0
+         *
+         * @see Phaser.Physics.Arcade.FACING_UP
+         * @see Phaser.Physics.Arcade.FACING_DOWN
+         * @see Phaser.Physics.Arcade.FACING_LEFT
+         * @see Phaser.Physics.Arcade.FACING_RIGHT
          */
         this.facing = CONST.FACING_NONE;
+
+        /**
+         * Whether this Body can be moved by collisions with another Body.
+         *
+         * @name Phaser.Physics.Arcade.Body#immovable
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         */
+        this.immovable = false;
+
+        /**
+         * Sets if this Body can be pushed by another Body.
+         *
+         * A body that cannot be pushed will reflect back all of the velocity it is given to the
+         * colliding body. If that body is also not pushable, then the separation will be split
+         * between them evenly.
+         *
+         * If you want your body to never move or seperate at all, see the `setImmovable` method.
+         *
+         * By default, Dynamic Bodies are always pushable.
+         *
+         * @name Phaser.Physics.Arcade.Body#pushable
+         * @type {boolean}
+         * @default true
+         * @since 3.50.0
+         * @see Phaser.GameObjects.Components.Pushable#setPushable
+         */
+        this.pushable = true;
+
+        /**
+         * The Slide Factor of this Body.
+         *
+         * The Slide Factor controls how much velocity is preserved when
+         * this Body is pushed by another Body.
+         *
+         * The default value is 1, which means that it will take on all
+         * velocity given in the push. You can adjust this value to control
+         * how much velocity is retained by this Body when the push ends.
+         *
+         * A value of 0, for example, will allow this Body to be pushed
+         * but then remain completely still after the push ends, such as
+         * you see in a game like Sokoban.
+         *
+         * Or you can set a mid-point, such as 0.25 which will allow it
+         * to keep 25% of the original velocity when the push ends. You
+         * can combine this with the `setDrag()` method to create deceleration.
+         *
+         * @name Phaser.Physics.Arcade.Body#slideFactor
+         * @type {Phaser.Math.Vector2}
+         * @since 3.70.0
+         * @see Phaser.GameObjects.Components.Pushable#setSlideFactor
+         */
+        this.slideFactor = new Vector2(1, 1);
 
         /**
          * Whether the Body's position and rotation are affected by its velocity, acceleration, drag, and gravity.
@@ -444,20 +693,60 @@ var Body = new Class({
          */
         this.moves = true;
 
-        this.directControl = false;
-
         /**
-         * Can this body be ridden like a platform?
+         * A flag disabling the default horizontal separation of colliding bodies.
+         * Pass your own `collideCallback` to the collider.
          *
-         * @name Phaser.Physics.Arcade.Body#rideable
+         * @name Phaser.Physics.Arcade.Body#customSeparateX
          * @type {boolean}
          * @default false
-         * @since 3.17.0
+         * @since 3.0.0
          */
-        this.rideable = false;
+        this.customSeparateX = false;
 
         /**
-         * Whether this Body is overlapped with another and both are not moving.
+         * A flag disabling the default vertical separation of colliding bodies.
+         * Pass your own `collideCallback` to the collider.
+         *
+         * @name Phaser.Physics.Arcade.Body#customSeparateY
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
+         */
+        this.customSeparateY = false;
+
+        /**
+         * The amount of horizontal overlap (before separation), if this Body is colliding with another.
+         *
+         * @name Phaser.Physics.Arcade.Body#overlapX
+         * @type {number}
+         * @default 0
+         * @since 3.0.0
+         */
+        this.overlapX = 0;
+
+        /**
+         * The amount of vertical overlap (before separation), if this Body is colliding with another.
+         *
+         * @name Phaser.Physics.Arcade.Body#overlapY
+         * @type {number}
+         * @default 0
+         * @since 3.0.0
+         */
+        this.overlapY = 0;
+
+        /**
+         * The amount of overlap (before separation), if this Body is circular and colliding with another circular body.
+         *
+         * @name Phaser.Physics.Arcade.Body#overlapR
+         * @type {number}
+         * @default 0
+         * @since 3.0.0
+         */
+        this.overlapR = 0;
+
+        /**
+         * Whether this Body is overlapped with another and both are not moving, on at least one axis.
          *
          * @name Phaser.Physics.Arcade.Body#embedded
          * @type {boolean}
@@ -467,15 +756,61 @@ var Body = new Class({
         this.embedded = false;
 
         /**
-         * An internal object holding the list of current frame blockers for this Body.
+         * Whether this Body interacts with the world boundary.
          *
-         * @name Phaser.Physics.Arcade.Body#blockers
-         * @type {Object}
-         * @private
-         * @default 0
-         * @since 3.17.0
+         * @name Phaser.Physics.Arcade.Body#collideWorldBounds
+         * @type {boolean}
+         * @default false
+         * @since 3.0.0
          */
-        this.blockers = { up: [], down: [], left: [], right: [] };
+        this.collideWorldBounds = false;
+
+        /**
+         * Whether this Body is checked for collisions and for which directions.
+         * You can set `checkCollision.none = true` to disable collision checks.
+         *
+         * @name Phaser.Physics.Arcade.Body#checkCollision
+         * @type {Phaser.Types.Physics.Arcade.ArcadeBodyCollision}
+         * @since 3.0.0
+         */
+        this.checkCollision = SetCollisionObject(false);
+
+        /**
+         * Whether this Body is colliding with a Body or Static Body and in which direction.
+         * In a collision where both bodies have zero velocity, `embedded` will be set instead.
+         *
+         * @name Phaser.Physics.Arcade.Body#touching
+         * @type {Phaser.Types.Physics.Arcade.ArcadeBodyCollision}
+         * @since 3.0.0
+         *
+         * @see Phaser.Physics.Arcade.Body#blocked
+         * @see Phaser.Physics.Arcade.Body#embedded
+         */
+        this.touching = SetCollisionObject(true);
+
+        /**
+         * This Body's `touching` value during the previous step.
+         *
+         * @name Phaser.Physics.Arcade.Body#wasTouching
+         * @type {Phaser.Types.Physics.Arcade.ArcadeBodyCollision}
+         * @since 3.0.0
+         *
+         * @see Phaser.Physics.Arcade.Body#touching
+         */
+        this.wasTouching = SetCollisionObject(true);
+
+        /**
+         * Whether this Body is colliding with a Static Body, a tile, or the world boundary.
+         * In a collision with a Static Body, if this Body has zero velocity then `embedded` will be set instead.
+         *
+         * @name Phaser.Physics.Arcade.Body#blocked
+         * @type {Phaser.Types.Physics.Arcade.ArcadeBodyCollision}
+         * @since 3.0.0
+         *
+         * @see Phaser.Physics.Arcade.Body#embedded
+         * @see Phaser.Physics.Arcade.Body#touching
+         */
+        this.blocked = SetCollisionObject(true);
 
         /**
          * Whether to automatically synchronize this Body's dimensions to the dimensions of its Game Object's visual bounds.
@@ -487,6 +822,41 @@ var Body = new Class({
          * @see Phaser.GameObjects.Components.GetBounds#getBounds
          */
         this.syncBounds = false;
+
+        /**
+         * The Body's physics type (dynamic or static).
+         *
+         * @name Phaser.Physics.Arcade.Body#physicsType
+         * @type {number}
+         * @readonly
+         * @default Phaser.Physics.Arcade.DYNAMIC_BODY
+         * @since 3.0.0
+         */
+        this.physicsType = CONST.DYNAMIC_BODY;
+
+        /**
+         * The Arcade Physics Body Collision Category.
+         *
+         * This can be set to any valid collision bitfield value.
+         *
+         * See the `setCollisionCategory` method for more details.
+         *
+         * @name Phaser.Physics.Arcade.Body#collisionCategory
+         * @type {number}
+         * @since 3.70.0
+         */
+        this.collisionCategory = 0x0001;
+
+        /**
+         * The Arcade Physics Body Collision Mask.
+         *
+         * See the `setCollidesWith` method for more details.
+         *
+         * @name Phaser.Physics.Arcade.Body#collisionMask
+         * @type {number}
+         * @since 3.70.0
+         */
+        this.collisionMask = 1;
 
         /**
          * Cached horizontal scale of the Body's Game Object.
@@ -509,6 +879,50 @@ var Body = new Class({
         this._sy = gameObject.scaleY;
 
         /**
+         * The calculated change in the Body's horizontal position during the last step.
+         *
+         * @name Phaser.Physics.Arcade.Body#_dx
+         * @type {number}
+         * @private
+         * @default 0
+         * @since 3.0.0
+         */
+        this._dx = 0;
+
+        /**
+         * The calculated change in the Body's vertical position during the last step.
+         *
+         * @name Phaser.Physics.Arcade.Body#_dy
+         * @type {number}
+         * @private
+         * @default 0
+         * @since 3.0.0
+         */
+        this._dy = 0;
+
+        /**
+         * The final calculated change in the Body's horizontal position as of `postUpdate`.
+         *
+         * @name Phaser.Physics.Arcade.Body#_tx
+         * @type {number}
+         * @private
+         * @default 0
+         * @since 3.22.0
+         */
+        this._tx = 0;
+
+        /**
+         * The final calculated change in the Body's vertical position as of `postUpdate`.
+         *
+         * @name Phaser.Physics.Arcade.Body#_ty
+         * @type {number}
+         * @private
+         * @default 0
+         * @since 3.22.0
+         */
+        this._ty = 0;
+
+        /**
          * Stores the Game Object's bounds.
          *
          * @name Phaser.Physics.Arcade.Body#_bounds
@@ -519,54 +933,28 @@ var Body = new Class({
         this._bounds = new Rectangle();
 
         /**
-         * The amount of gravity that was applied to the body in the current frame.
+         * Is this Body under direct control, outside of the physics engine? For example,
+         * are you trying to move it via a Tween? Or have it follow a path? If so then
+         * you can enable this boolean so that the Body will calculate its velocity based
+         * purely on its change in position each frame. This allows you to then tween
+         * the position and still have it collide with other objects. However, setting
+         * the velocity will have no impact on this Body while this is set.
          *
-         * @name Phaser.Physics.Arcade.Body#_gx
-         * @type {number}
-         * @private
-         * @default 0
-         * @since 3.17.0
+         * @name Phaser.Physics.Arcade.Body#directControl
+         * @type {boolean}
+         * @since 3.70.0
          */
-        this._gx = 0;
+        this.directControl = false;
 
         /**
-         * The amount of gravity that was applied to the body in the current frame.
+         * Stores the previous position of the Game Object when directControl is enabled.
          *
-         * @name Phaser.Physics.Arcade.Body#_gy
-         * @type {number}
+         * @name Phaser.Physics.Arcade.Body#autoFrame
+         * @type {Phaser.Math.Vector2}
          * @private
-         * @default 0
-         * @since 3.17.0
+         * @since 3.70.0
          */
-        this._gy = 0;
-
-        /**
-         * The sleep check cached value.
-         *
-         * @name Phaser.Physics.Arcade.Body#_sleepX
-         * @type {number}
-         * @private
-         * @default 0
-         * @since 3.17.0
-         */
-        this._sleepX = 0;
-
-        /**
-         * The sleep check cached value.
-         *
-         * @name Phaser.Physics.Arcade.Body#_sleepY
-         * @type {number}
-         * @private
-         * @default 0
-         * @since 3.17.0
-         */
-        this._sleepY = 0;
-
-        this.distanceThreshold = 8;
-
-        this._cs = false;
-        this._cx = this.x;
-        this._cy = this.y;
+        this.autoFrame = this.position.clone();
     },
 
     /**
@@ -579,11 +967,6 @@ var Body = new Class({
     updateBounds: function ()
     {
         var sprite = this.gameObject;
-
-        if (!sprite)
-        {
-            return;
-        }
 
         //  Container?
 
@@ -646,162 +1029,133 @@ var Body = new Class({
     },
 
     /**
-     * Prepares the Body for a physics step by resetting all the states and syncing the position
-     * with the parent Game Object.
-     * 
-     * This method is only ever called once per game step.
+     * Updates the Body's `center` from its `position`, `width`, and `height`.
      *
-     * @method Phaser.Physics.Arcade.Body#preUpdate
-     * @since 3.17.0
+     * @method Phaser.Physics.Arcade.Body#updateCenter
+     * @since 3.0.0
      */
-    preUpdate: function ()
+    updateCenter: function ()
     {
-        var touching = this.touching;
-        var blocked = this.blocked;
-        var worldBlocked = this.worldBlocked;
-        var hardBlocked = this.hardBlocked;
-
-        touching.none = true;
-        touching.up = false;
-        touching.down = false;
-        touching.left = false;
-        touching.right = false;
-
-        blocked.none = true;
-        blocked.up = false;
-        blocked.down = false;
-        blocked.left = false;
-        blocked.right = false;
-
-        worldBlocked.none = true;
-        worldBlocked.left = false;
-        worldBlocked.right = false;
-        worldBlocked.up = false;
-        worldBlocked.down = false;
-
-        hardBlocked.none = true;
-        hardBlocked.left = false;
-        hardBlocked.right = false;
-        hardBlocked.up = false;
-        hardBlocked.down = false;
-
-        this.snapTo = null;
-        this.embedded = false;
-        this.forcePosition = 0;
-
-        //  Updates the transform values
-
-        if (this.gameObject)
-        {
-            this.updateBounds();
-
-            var parent = this.transform;
-    
-            this.x = parent.x + parent.scaleX * (this.offset.x - parent.displayOriginX);
-            this.y = parent.y + parent.scaleY * (this.offset.y - parent.displayOriginY);
-
-            this.prev.x = this.x;
-            this.prev.y = this.y;
-        }
-
-        this.preRotation = this.rotation;
-
-        if (this._cs)
-        {
-            if (DistanceBetween(this._cx, this._cy, this.x, this.y) > this.distanceThreshold)
-            {
-                this.setDirectPosition(this._cx, this._cy, 1);
-            }
-            
-            this._cs = false;
-        }
-
-        if (this.collideWorldBounds)
-        {
-            this.checkWorldBounds();
-        }
-
-        this.updateCenter();
-
-        this.prevVelocity.x = this.velocity.x;
-        this.prevVelocity.y = this.velocity.y;
-    },
-
-    setDirectPosition: function (x, y, lerp)
-    {
-        if (lerp === undefined) { lerp = 1; }
-
-        if (!this.directControl)
-        {
-            return this;
-        }
-
-        if ((x > this.x && this.isBlockedRight()) || (x < this.x && this.isBlockedLeft()))
-        {
-            x = this.x;
-        }
-
-        if ((y > this.y && this.isBlockedDown()) || (y < this.y && this.isBlockedUp()))
-        {
-            y = this.y;
-        }
-
-        if (this.calculateVelocity(x, y, lerp, this.maxSpeed))
-        {
-            this.wake();
-
-            this._cs = true;
-            this._cx = x;
-            this._cy = y;
-        }
-        else
-        {
-            this._cs = false;
-        }
-
-        return this;
-    },
-
-    calculateVelocity: function (x, y, lerp, maxSpeed)
-    {
-        var maxX = this.maxVelocity.x;
-        var maxY = this.maxVelocity.y;
-
-        var velocity = this.velocity;
-
-        var px = this.x;
-        var py = this.y;
-
-        if (x === this.x && y === this.y)
-        {
-            velocity.set(0);
-
-            return true;
-        }
-
-        var angle = Math.atan2(y - py, x - px);
-
-        var speed = DistanceBetween(px, py, x, y) / (this.world._frameTime * lerp);
-
-        velocity.setToPolar(angle, speed);
-
-        velocity.x = Clamp(velocity.x, -maxX, maxX);
-        velocity.y = Clamp(velocity.y, -maxY, maxY);
-
-        if (maxSpeed > -1 && velocity.length() > maxSpeed)
-        {
-            velocity.normalize().scale(maxSpeed);
-        }
-
-        return (velocity.x !== 0 || velocity.y !== 0);
+        this.center.set(this.position.x + this.halfWidth, this.position.y + this.halfHeight);
     },
 
     /**
-     * Performs a single physics step and updates the body velocity, angle, speed and other
-     * properties.
-     * 
-     * This method can be called multiple times per game step.
-     * 
+     * Updates the Body's `position`, `width`, `height`, and `center` from its Game Object and `offset`.
+     *
+     * You don't need to call this for Dynamic Bodies, as it happens automatically during the physics step.
+     * But you could use it if you have modified the Body offset or Game Object transform and need to immediately
+     * read the Body's new `position` or `center`.
+     *
+     * To resynchronize the Body with its Game Object, use `reset()` instead.
+     *
+     * @method Phaser.Physics.Arcade.Body#updateFromGameObject
+     * @since 3.24.0
+     */
+    updateFromGameObject: function ()
+    {
+        this.updateBounds();
+
+        var transform = this.transform;
+
+        this.position.x = transform.x + transform.scaleX * (this.offset.x - transform.displayOriginX);
+        this.position.y = transform.y + transform.scaleY * (this.offset.y - transform.displayOriginY);
+
+        this.updateCenter();
+    },
+
+    /**
+     * Prepares the Body for a physics step by resetting the `wasTouching`, `touching` and `blocked` states.
+     *
+     * This method is only called if the physics world is going to run a step this frame.
+     *
+     * @method Phaser.Physics.Arcade.Body#resetFlags
+     * @since 3.18.0
+     *
+     * @param {boolean} [clear=false] - Set the `wasTouching` values to their defaults.
+     */
+    resetFlags: function (clear)
+    {
+        if (clear === undefined)
+        {
+            clear = false;
+        }
+
+        //  Store and reset collision flags
+        var wasTouching = this.wasTouching;
+        var touching = this.touching;
+        var blocked = this.blocked;
+
+        if (clear)
+        {
+            SetCollisionObject(true, wasTouching);
+        }
+        else
+        {
+            wasTouching.none = touching.none;
+            wasTouching.up = touching.up;
+            wasTouching.down = touching.down;
+            wasTouching.left = touching.left;
+            wasTouching.right = touching.right;
+        }
+
+        SetCollisionObject(true, touching);
+        SetCollisionObject(true, blocked);
+
+        this.overlapR = 0;
+        this.overlapX = 0;
+        this.overlapY = 0;
+
+        this.embedded = false;
+    },
+
+    /**
+     * Syncs the position body position with the parent Game Object.
+     *
+     * This method is called every game frame, regardless if the world steps or not.
+     *
+     * @method Phaser.Physics.Arcade.Body#preUpdate
+     * @since 3.17.0
+     *
+     * @param {boolean} willStep - Will this Body run an update as well?
+     * @param {number} delta - The delta time, in seconds, elapsed since the last frame.
+     */
+    preUpdate: function (willStep, delta)
+    {
+        if (willStep)
+        {
+            this.resetFlags();
+        }
+
+        if (this.gameObject)
+        {
+            this.updateFromGameObject();
+        }
+
+        this.rotation = this.transform.rotation;
+        this.preRotation = this.rotation;
+
+        if (this.moves)
+        {
+            var pos = this.position;
+
+            this.prev.x = pos.x;
+            this.prev.y = pos.y;
+
+            this.prevFrame.x = pos.x;
+            this.prevFrame.y = pos.y;
+        }
+
+        if (willStep)
+        {
+            this.update(delta);
+        }
+    },
+
+    /**
+     * Performs a single physics step and updates the body velocity, angle, speed and other properties.
+     *
+     * This method can be called multiple times per game frame, depending on the physics step rate.
+     *
      * The results are synced back to the Game Object in `postUpdate`.
      *
      * @method Phaser.Physics.Arcade.Body#update
@@ -812,88 +1166,115 @@ var Body = new Class({
      */
     update: function (delta)
     {
-        this.checkBlockers();
+        var prev = this.prev;
+        var pos = this.position;
+        var vel = this.velocity;
 
-        var velocity = this.velocity;
-        var position = this.position;
+        prev.set(pos.x, pos.y);
 
-        if (this.moves)
+        if (!this.moves)
+        {
+            this._dx = pos.x - prev.x;
+            this._dy = pos.y - prev.y;
+
+            return;
+        }
+
+        if (this.directControl)
+        {
+            var autoFrame = this.autoFrame;
+
+            vel.set(
+                (pos.x - autoFrame.x) / delta,
+                (pos.y - autoFrame.y) / delta
+            );
+
+            this.world.updateMotion(this, delta);
+
+            this._dx = pos.x - autoFrame.x;
+            this._dy = pos.y - autoFrame.y;
+        }
+        else
         {
             this.world.updateMotion(this, delta);
 
-            //  Has it been woken up?
+            this.newVelocity.set(vel.x * delta, vel.y * delta);
 
-            if (this.sleeping && !this.checkWake())
-            {
-                return;
-            }
+            pos.add(this.newVelocity);
 
-            if (this.collideWorldBounds)
-            {
-                this.checkWorldRebound();
-            }
-
-            if (this.forcePosition < 5)
-            {
-                this.moveX(velocity.x * delta);
-                this.moveY(velocity.y * delta);
-            }
+            this._dx = pos.x - prev.x;
+            this._dy = pos.y - prev.y;
         }
 
-        //  Calculate the delta
-        this._dx = position.x - this.prev.x;
-        this._dy = position.y - this.prev.y;
+        var vx = vel.x;
+        var vy = vel.y;
 
         this.updateCenter();
-
-        var vx = velocity.x;
-        var vy = velocity.y;
 
         this.angle = Math.atan2(vy, vx);
         this.speed = Math.sqrt(vx * vx + vy * vy);
 
         //  Now the update will throw collision checks at the Body
         //  And finally we'll integrate the new position back to the Sprite in postUpdate
+
+        if (this.collideWorldBounds && this.checkWorldBounds() && this.onWorldBounds)
+        {
+            var blocked = this.blocked;
+
+            this.world.emit(Events.WORLD_BOUNDS, this, blocked.up, blocked.down, blocked.left, blocked.right);
+        }
     },
 
     /**
      * Feeds the Body results back into the parent Game Object.
-     * 
-     * This method is only ever called once per game step.
+     *
+     * This method is called every game frame, regardless if the world steps or not.
      *
      * @method Phaser.Physics.Arcade.Body#postUpdate
      * @since 3.0.0
      */
     postUpdate: function ()
     {
-        var dx = this.position.x - this.prev.x;
-        var dy = this.position.y - this.prev.y;
-        var dz = this.deltaZ();
+        var pos = this.position;
 
-        var mx = this.deltaMax.x;
-        var my = this.deltaMax.y;
+        var dx = pos.x - this.prevFrame.x;
+        var dy = pos.y - this.prevFrame.y;
 
-        if (mx !== 0 && dx !== 0)
+        var gameObject = this.gameObject;
+
+        if (this.moves)
         {
-            if (dx < 0 && dx < -mx)
-            {
-                dx = -mx;
-            }
-            else if (dx > 0 && dx > mx)
-            {
-                dx = mx;
-            }
-        }
+            var mx = this.deltaMax.x;
+            var my = this.deltaMax.y;
 
-        if (my !== 0 && dy !== 0)
-        {
-            if (dy < 0 && dy < -my)
+            if (mx !== 0 && dx !== 0)
             {
-                dy = -my;
+                if (dx < 0 && dx < -mx)
+                {
+                    dx = -mx;
+                }
+                else if (dx > 0 && dx > mx)
+                {
+                    dx = mx;
+                }
             }
-            else if (dy > 0 && dy > my)
+
+            if (my !== 0 && dy !== 0)
             {
-                dy = my;
+                if (dy < 0 && dy < -my)
+                {
+                    dy = -my;
+                }
+                else if (dy > 0 && dy > my)
+                {
+                    dy = my;
+                }
+            }
+
+            if (gameObject)
+            {
+                gameObject.x += dx;
+                gameObject.y += dy;
             }
         }
 
@@ -915,493 +1296,33 @@ var Body = new Class({
             this.facing = CONST.FACING_DOWN;
         }
 
-        var gameObject = this.gameObject;
-
-        if (this.moves)
+        if (this.allowRotation && gameObject)
         {
-            if (this.forcePosition > 0)
-            {
-                var snapX = this.x;
-                var snapY = this.y;
-
-                switch (this.forcePosition)
-                {
-                    case 1:
-                        snapY = this.snapTo.bottom;
-                        break;
-
-                    case 2:
-                        snapY = this.snapTo.y - this.height;
-                        break;
-
-                    case 3:
-                        snapX = this.snapTo.right;
-                        break;
-
-                    case 4:
-                        snapX = this.snapTo.x - this.width;
-                        break;
-                }
-
-                if (gameObject)
-                {
-                    gameObject.x += (snapX - this.prev.x);
-                    gameObject.y += (snapY - this.prev.y);
-                }
-
-                dx = 0;
-                dy = 0;
-            }
-            else if (!this.sleeping && gameObject)
-            {
-                gameObject.x += dx;
-                gameObject.y += dy;
-
-                if (this.allowRotation)
-                {
-                    gameObject.angle += dz;
-                }
-            }
+            gameObject.angle += this.deltaZ();
         }
 
-        this._dx = dx;
-        this._dy = dy;
+        this._tx = dx;
+        this._ty = dy;
 
-        this.checkSleep(dx, dy, dz);
-
-        this._sleepX = this.x;
-        this._sleepY = this.y;
-
-        if (this.directControl)
-        {
-            this.velocity.set(0);
-        }
-
-        //  Store collision flags
-        var wasTouching = this.wasTouching;
-        var touching = this.touching;
-
-        wasTouching.none = touching.none;
-        wasTouching.up = touching.up;
-        wasTouching.down = touching.down;
-        wasTouching.left = touching.left;
-        wasTouching.right = touching.right;
+        this.autoFrame.set(pos.x, pos.y);
     },
 
-    sleep: function (forceY)
+    /**
+     * Sets a custom collision boundary rectangle. Use if you want to have a custom
+     * boundary instead of the world boundaries.
+     *
+     * @method Phaser.Physics.Arcade.Body#setBoundsRectangle
+     * @since 3.20
+     *
+     * @param {?Phaser.Geom.Rectangle} [bounds] - The new boundary rectangle. Pass `null` to use the World bounds.
+     *
+     * @return {this} This Body object.
+     */
+    setBoundsRectangle: function (bounds)
     {
-        if (!this.sleeping && this.canSleep)
-        {
-            this._cs = false;
-            this.sleeping = true;
+        this.customBoundsRectangle = (!bounds) ? this.world.bounds : bounds;
 
-            // console.log(this.gameObject.name, 'put to sleep on frame', this.world._frame, 'force?', forceY, 'at', this.x);
-    
-            this.velocity.set(0);
-            this.prevVelocity.set(0);
-            this.speed = 0;
-
-            if (forceY)
-            {
-                // this.snapToBlocker();
-            }
-        }
-    },
-
-    snapToBlocker: function ()
-    {
-        if (!this.velocity.equals(0))
-        {
-            return;
-        }
-
-        var blocked = this.blocked;
-        var worldBlocked = this.worldBlocked;
-
-        if (!worldBlocked.none)
-        {
-            // console.log(this.gameObject.name, 'snapped to world bounds');
-
-            var worldBounds = this.world.bounds;
-
-            if (worldBlocked.up)
-            {
-                this.y = worldBounds.y;
-            }
-            else if (worldBlocked.down)
-            {
-                this.bottom = worldBounds.bottom;
-            }
-
-            if (worldBlocked.left)
-            {
-                this.x = worldBounds.x;
-            }
-            else if (worldBlocked.right)
-            {
-                this.right = worldBounds.right;
-            }
-
-            this.forcePosition = 5;
-        }
-        else if (!blocked.none)
-        {
-            // console.log(this.gameObject.name, 'snapped to blocker bounds scanning ...');
-
-            var body2;
-
-            if (blocked.up)
-            {
-                body2 = this.getBlocker(this.blockers.up);
-
-                if (body2)
-                {
-                    // console.log('blocker bounds found', body2.y);
-
-                    this.y = body2.bottom;
-
-                    this.forcePosition = 5;
-                }
-            }
-            else if (blocked.down)
-            {
-                body2 = this.getBlocker(this.blockers.down);
-
-                if (body2)
-                {
-                    // console.log('blocker bounds found', body2.y);
-
-                    this.bottom = body2.y;
-
-                    this.forcePosition = 5;
-                }
-            }
-            else if (blocked.left)
-            {
-                body2 = this.getBlocker(this.blockers.left);
-
-                if (body2)
-                {
-                    // console.log('blocker bounds found', body2.y);
-
-                    this.x = body2.right;
-
-                    this.forcePosition = 5;
-                }
-            }
-            else if (blocked.right)
-            {
-                body2 = this.getBlocker(this.blockers.right);
-
-                if (body2)
-                {
-                    // console.log('blocker bounds found', body2.y);
-
-                    this.right = body2.x;
-
-                    this.forcePosition = 5;
-                }
-            }
-        }
-    },
-
-    getBlocker: function (blockers)
-    {
-        for (var i = 0; i < blockers.length; i++)
-        {
-            var collisionInfo = blockers[i];
-
-            // console.log('CI', collisionInfo.body1.gameObject.name, collisionInfo.body2.gameObject.name);
-
-            if (collisionInfo.body1 === this)
-            {
-                return collisionInfo.body2;
-            }
-            else if (collisionInfo.body2 === this)
-            {
-                return collisionInfo.body1;
-            }
-        }
-
-        return null;
-    },
-
-    checkWake: function ()
-    {
-        if (!this.sleeping)
-        {
-            return false;
-        }
-
-        var velocity = this.velocity;
-
-        if ((velocity.x < 0 && !this.isBlockedLeft()) || (velocity.y > 0 && !this.isBlockedRight()) || (velocity.y < 0 && !this.isBlockedUp()) || (velocity.y > 0 && !this.isBlockedDown()))
-        {
-            // console.log('%c' + this.gameObject.name + ' has woken                                 ', 'background-color: lime');
-
-            this.sleeping = false;
-            this._sleep = 0;
-
-            return true;
-        }
-
-        return false;
-    },
-
-    wake: function ()
-    {
-        if (this.sleeping)
-        {
-            // console.log('%c' + this.gameObject.name + ' has woken                                  ', 'background-color: lime');
-
-            this.sleeping = false;
-            this._sleep = 0;
-        }
-    },
-
-    checkBlockers: function ()
-    {
-        //  Iterate through the list of previous frame blockers and see if they are still there
-
-        for (var face in this.blockers)
-        {
-            var currentBlockers = [];
-            var prevBlockers = this.blockers[face];
-
-            for (var i = 0; i < prevBlockers.length; i++)
-            {
-                var data = prevBlockers[i];
-    
-                if (CheckOverlap(data))
-                {
-                    currentBlockers.push(data);
-                }
-            }
-    
-            this.blockers[face] = currentBlockers;
-        }
-    },
-
-    //  Return true if body can be repositioned after this call, otherwise return false to stop positioning in the update
-    checkWorldRebound: function ()
-    {
-        var blocked = this.blocked;
-        var velocity = this.velocity;
-        var worldBlocked = this.worldBlocked;
-        var worldCollision = this.world.checkCollision;
-
-        var bx = (this.worldBounce) ? this.worldBounce.x : this.bounce.x;
-        var by = (this.worldBounce) ? this.worldBounce.y : this.bounce.y;
-
-        if (worldBlocked.none || velocity.equals(0) || (bx === 0 && by === 0))
-        {
-            //  Nothing to do
-            return;
-        }
-
-        var testX = (bx !== 0) && ((worldCollision.right && worldBlocked.right && !blocked.left && velocity.x > 0) || (worldCollision.left && worldBlocked.left && !blocked.right && velocity.x < 0));
-        var testY = (by !== 0) && ((worldCollision.down && worldBlocked.down && !blocked.up && velocity.y > 0) || (worldCollision.up && worldBlocked.up && !blocked.down && velocity.y < 0));
-
-        if (this.sleeping || (!testX && !testY))
-        {
-            return;
-        }
-
-        var sleepX = false;
-        var sleepY = false;
-        var emitBoundsEvent = false;
-
-        if (testX)
-        {
-            var gravityX = this._gx;
-            var newVelocityX = velocity.x * bx;
-
-            if (gravityX > 0)
-            {
-                //  Gravity is pulling them down
-                if (newVelocityX > 0 && (newVelocityX < gravityX || FuzzyLessThan(newVelocityX, gravityX, this.minVelocity.x)))
-                {
-                    sleepX = true;
-                }
-                else
-                {
-                    velocity.x *= -bx;
-
-                    emitBoundsEvent = true;
-                }
-            }
-            else if (gravityX < 0)
-            {
-                //  Gravity is pulling them up
-                if (newVelocityX < 0 && (newVelocityX > gravityX || FuzzyGreaterThan(newVelocityX, gravityX, this.minVelocity.x)))
-                {
-                    sleepX = true;
-                }
-                else
-                {
-                    velocity.x *= -bx;
-
-                    emitBoundsEvent = true;
-                }
-            }
-            else if (gravityX === 0)
-            {
-                if (FuzzyEqual(newVelocityX, 0, this.minVelocity.x))
-                {
-                    //  Gravity is zero, so rebound must have been from velocity alone
-                    sleepX = true;
-                }
-                else
-                {
-                    velocity.x *= -bx;
-    
-                    emitBoundsEvent = true;
-                }
-            }
-        }
-        else
-        {
-            sleepX = true;
-        }
-
-        //  Reverse the velocity for the world bounce?
-        if (testY)
-        {
-            var gravityY = this._gy;
-            var newVelocityY = velocity.y * by;
-
-            if (gravityY > 0)
-            {
-                //  Gravity is pulling them down
-                if (newVelocityY > 0 && (newVelocityY < gravityY || FuzzyLessThan(newVelocityY, gravityY, this.minVelocity.y)))
-                {
-                    sleepY = true;
-                }
-                else
-                {
-                    velocity.y *= -by;
-
-                    emitBoundsEvent = true;
-                }
-            }
-            else if (gravityY < 0)
-            {
-                //  Gravity is pulling them up
-                if (newVelocityY < 0 && (newVelocityY > gravityY || FuzzyGreaterThan(newVelocityY, gravityY, this.minVelocity.y)))
-                {
-                    sleepY = true;
-                }
-                else
-                {
-                    velocity.y *= -by;
-
-                    emitBoundsEvent = true;
-                }
-            }
-            else if (gravityY === 0)
-            {
-                if (FuzzyEqual(newVelocityY, 0, this.minVelocity.y))
-                {
-                    //  Gravity is zero, so rebound must have been from velocity alone
-                    sleepY = true;
-                }
-                else
-                {
-                    velocity.y *= -by;
-    
-                    emitBoundsEvent = true;
-                }
-            }
-        }
-        else
-        {
-            sleepY = true;
-        }
-
-        if (sleepX && sleepY)
-        {
-            this.sleep(true);
-        }
-        else if (emitBoundsEvent && this.onWorldBounds)
-        {
-            this.world.emit(Events.WORLD_BOUNDS, this, worldBlocked.up, worldBlocked.down, worldBlocked.left, worldBlocked.right);
-        }
-    },
-
-    //  return true if gravity is pulling up and body blocked up,
-    //  or gravity is pulling down and body blocked down
-    isGravityBlockedX: function ()
-    {
-        var gx = this._gx;
-
-        return (gx === 0 || (gx < 0 && this.isBlockedLeft()) || (gx > 0 && this.isBlockedRight()));
-    },
-
-    //  return true if gravity is pulling up and body blocked up,
-    //  or gravity is pulling down and body blocked down
-    isGravityBlockedY: function ()
-    {
-        var gy = this._gy;
-
-        return (gy === 0 || (gy < 0 && this.isBlockedUp()) || (gy > 0 && this.isBlockedDown()));
-    },
-
-    //  Check for sleeping state
-    checkSleep: function (dx, dy, dz)
-    {
-        if (!this.moves || !this.canSleep)
-        {
-            return;
-        }
-
-        //  Can't sleep if not blocked in the opposite direction somehow
-
-        dx = Math.abs(dx);
-        dy = Math.abs(dy);
-        dz = Math.abs(dz);
-
-        if (!this.sleeping && (dx < 1 && dy < 1 && dz < 1) && this.isGravityBlockedX() && this.isGravityBlockedY())
-        {
-            //  Falling asleep?
-            var lowX = FuzzyEqual(this.x, this._sleepX, 0.01);
-            var lowY = FuzzyEqual(this.y, this._sleepY, 0.01);
-            var rotating = (this.angularAcceleration !== 0 || this.angularVelocity !== 0);
-
-            if (lowX && lowY && !rotating)
-            {
-                if (this._sleep < this.sleepIterations)
-                {
-                    this._sleep++;
-    
-                    if (this._sleep >= this.sleepIterations)
-                    {
-                        this.sleep(true);
-                    }
-                }
-            }
-            else
-            {
-                this._sleep = 0;
-            }
-        }
-        else if (this.sleeping && (!this.velocity.equals(this.prevVelocity) || this.angularAcceleration !== 0 || this.angularVelocity !== 0))
-        {
-            this.wake();
-        }
-        else if (this.sleeping && (!this.isGravityBlockedX() || !this.isGravityBlockedY()))
-        {
-            //  Waking up?
-            if (this._sleep > 0)
-            {
-                //  Do it progressively, not instantly, to ensure it isn't just a step fluctuation
-                this._sleep -= (this.sleepIterations * 0.1);
-    
-                if (this._sleep <= 0)
-                {
-                    this.wake();
-                }
-            }
-        }
+        return this;
     },
 
     /**
@@ -1410,35 +1331,63 @@ var Body = new Class({
      * @method Phaser.Physics.Arcade.Body#checkWorldBounds
      * @since 3.0.0
      *
-     * @return {boolean} True if this Body is touching over intersecting with the world boundary.
+     * @return {boolean} True if this Body is colliding with the world boundary.
      */
     checkWorldBounds: function ()
     {
-        var velocity = this.velocity;
-        var worldBounds = this.world.bounds;
-        var worldCollision = this.world.checkCollision;
+        var pos = this.position;
+        var vel = this.velocity;
+        var blocked = this.blocked;
+        var bounds = this.customBoundsRectangle;
+        var check = this.world.checkCollision;
 
-        if (worldCollision.up && this.y <= (worldBounds.y + 1) && velocity.y <= 0)
+        var bx = (this.worldBounce) ? -this.worldBounce.x : -this.bounce.x;
+        var by = (this.worldBounce) ? -this.worldBounce.y : -this.bounce.y;
+
+        var wasSet = false;
+
+        if (pos.x < bounds.x && check.left)
         {
-            this.setWorldBlockedUp(true);
+            pos.x = bounds.x;
+            vel.x *= bx;
+            blocked.left = true;
+            wasSet = true;
         }
-        else if (worldCollision.down && this.bottom >= (worldBounds.bottom - 1) && velocity.y >= 0)
+        else if (this.right > bounds.right && check.right)
         {
-            this.setWorldBlockedDown(true);
+            pos.x = bounds.right - this.width;
+            vel.x *= bx;
+            blocked.right = true;
+            wasSet = true;
         }
 
-        if (worldCollision.left && this.x <= (worldBounds.x + 1) && velocity.x <= 0)
+        if (pos.y < bounds.y && check.up)
         {
-            this.setWorldBlockedLeft(true);
+            pos.y = bounds.y;
+            vel.y *= by;
+            blocked.up = true;
+            wasSet = true;
         }
-        else if (worldCollision.right && this.right >= (worldBounds.right - 1) && velocity.x >= 0)
+        else if (this.bottom > bounds.bottom && check.down)
         {
-            this.setWorldBlockedRight(true);
+            pos.y = bounds.bottom - this.height;
+            vel.y *= by;
+            blocked.down = true;
+            wasSet = true;
         }
+
+        if (wasSet)
+        {
+            this.blocked.none = false;
+            this.updateCenter();
+        }
+
+        return wasSet;
     },
 
     /**
      * Sets the offset of the Body's position from its Game Object's position.
+     * The Body's `position` isn't changed until the next `preUpdate`.
      *
      * @method Phaser.Physics.Arcade.Body#setOffset
      * @since 3.0.0
@@ -1458,15 +1407,62 @@ var Body = new Class({
     },
 
     /**
-     * Sizes and positions this Body's boundary, as a rectangle.
+     * Assign this Body to a new Game Object.
+     *
+     * Removes this body from the Physics World, assigns to the new Game Object, calls `setSize` and then
+     * adds this body back into the World again, setting it enabled, unless the `enable` argument is set to `false`.
+     *
+     * If this body already has a Game Object, then it will remove itself from that Game Object first.
+     *
+     * Only if the given `gameObject` has a `body` property will this Body be assigned to it.
+     *
+     * @method Phaser.Physics.Arcade.Body#setGameObject
+     * @since 3.60.0
+     *
+     * @param {Phaser.GameObjects.GameObject} gameObject - The Game Object this Body belongs to.
+     * @param {boolean} [enable=true] - Automatically enable this Body for physics.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setGameObject: function (gameObject, enable)
+    {
+        if (enable === undefined) { enable = true; }
+
+        //  Remove from the World
+        this.world.remove(this);
+
+        if (this.gameObject && this.gameObject.body)
+        {
+            //  Disconnect the current Game Object
+            this.gameObject.body = null;
+        }
+
+        this.gameObject = gameObject;
+
+        if (gameObject.body)
+        {
+            gameObject.body = this;
+        }
+
+        this.setSize();
+
+        this.world.add(this);
+
+        this.enable = enable;
+
+        return this;
+    },
+
+    /**
+     * Sizes and positions this Body, as a rectangle.
      * Modifies the Body `offset` if `center` is true (the default).
      * Resets the width and height to match current frame, if no width and height provided and a frame is found.
      *
      * @method Phaser.Physics.Arcade.Body#setSize
      * @since 3.0.0
      *
-     * @param {integer} [width] - The width of the Body in pixels. Cannot be zero. If not given, and the parent Game Object has a frame, it will use the frame width.
-     * @param {integer} [height] - The height of the Body in pixels. Cannot be zero. If not given, and the parent Game Object has a frame, it will use the frame height.
+     * @param {number} [width] - The width of the Body in pixels. Cannot be zero. If not given, and the parent Game Object has a frame, it will use the frame width.
+     * @param {number} [height] - The height of the Body in pixels. Cannot be zero. If not given, and the parent Game Object has a frame, it will use the frame height.
      * @param {boolean} [center=true] - Modify the Body's `offset`, placing the Body's center on its Game Object's center. Only works if the Game Object has the `getCenter` method.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
@@ -1483,7 +1479,7 @@ var Body = new Class({
             {
                 width = gameObject.frame.realWidth;
             }
-    
+
             if (!height && gameObject.frame)
             {
                 height = gameObject.frame.realHeight;
@@ -1503,10 +1499,10 @@ var Body = new Class({
 
         if (center && gameObject && gameObject.getCenter)
         {
-            var ox = gameObject.displayWidth / 2;
-            var oy = gameObject.displayHeight / 2;
+            var ox = (gameObject.width - width) / 2;
+            var oy = (gameObject.height - height) / 2;
 
-            this.offset.set(ox - this.halfWidth, oy - this.halfHeight);
+            this.offset.set(ox, oy);
         }
 
         this.isCircle = false;
@@ -1516,7 +1512,7 @@ var Body = new Class({
     },
 
     /**
-     * Sizes and positions this Body's boundary, as a circle.
+     * Sizes and positions this Body, as a circle.
      *
      * @method Phaser.Physics.Arcade.Body#setCircle
      * @since 3.0.0
@@ -1559,14 +1555,14 @@ var Body = new Class({
     },
 
     /**
-     * Resets this Body to the given coordinates. Also positions its parent Game Object to the same coordinates.
+     * Sets this Body's parent Game Object to the given coordinates and resets this Body at the new coordinates.
      * If the Body had any velocity or acceleration it is lost as a result of calling this.
      *
      * @method Phaser.Physics.Arcade.Body#reset
      * @since 3.0.0
      *
-     * @param {number} x - The horizontal position to place the Game Object and Body.
-     * @param {number} y - The vertical position to place the Game Object and Body.
+     * @param {number} x - The horizontal position to place the Game Object.
+     * @param {number} y - The vertical position to place the Game Object.
      */
     reset: function (x, y)
     {
@@ -1578,17 +1574,38 @@ var Body = new Class({
         {
             gameObject.setPosition(x, y);
 
-            gameObject.getTopLeft(this.position);
-
             this.rotation = gameObject.angle;
             this.preRotation = gameObject.angle;
         }
 
-        this.position.set(x, y);
-        this.prev.set(x, y);
+        var pos = this.position;
 
-        this.updateBounds();
+        if (gameObject && gameObject.getTopLeft)
+        {
+            gameObject.getTopLeft(pos);
+        }
+        else
+        {
+            pos.set(x, y);
+        }
+
+        this.prev.copy(pos);
+        this.prevFrame.copy(pos);
+        this.autoFrame.copy(pos);
+
+        if (gameObject)
+        {
+            this.updateBounds();
+        }
+
         this.updateCenter();
+
+        if (this.collideWorldBounds)
+        {
+            this.checkWorldBounds();
+        }
+
+        this.resetFlags(true);
     },
 
     /**
@@ -1608,6 +1625,56 @@ var Body = new Class({
         this.angularAcceleration = 0;
 
         return this;
+    },
+
+    /**
+     * Copies the coordinates of this Body's edges into an object.
+     *
+     * @method Phaser.Physics.Arcade.Body#getBounds
+     * @since 3.0.0
+     *
+     * @param {Phaser.Types.Physics.Arcade.ArcadeBodyBounds} obj - An object to copy the values into.
+     *
+     * @return {Phaser.Types.Physics.Arcade.ArcadeBodyBounds} - An object with {x, y, right, bottom}.
+     */
+    getBounds: function (obj)
+    {
+        obj.x = this.x;
+        obj.y = this.y;
+        obj.right = this.right;
+        obj.bottom = this.bottom;
+
+        return obj;
+    },
+
+    /**
+     * Tests if the coordinates are within this Body.
+     *
+     * @method Phaser.Physics.Arcade.Body#hitTest
+     * @since 3.0.0
+     *
+     * @param {number} x - The horizontal coordinate.
+     * @param {number} y - The vertical coordinate.
+     *
+     * @return {boolean} True if (x, y) is within this Body.
+     */
+    hitTest: function (x, y)
+    {
+        if (!this.isCircle)
+        {
+            return RectangleContains(this, x, y);
+        }
+
+        //  Check if x/y are within the bounds first
+        if (this.radius > 0 && x >= this.left && x <= this.right && y >= this.top && y <= this.bottom)
+        {
+            var dx = (this.center.x - x) * (this.center.x - x);
+            var dy = (this.center.y - y) * (this.center.y - y);
+
+            return (dx + dy) <= (this.radius * this.radius);
+        }
+
+        return false;
     },
 
     /**
@@ -1662,7 +1729,7 @@ var Body = new Class({
      */
     deltaAbsX: function ()
     {
-        return Math.abs(this._dx);
+        return (this._dx > 0) ? this._dx : -this._dx;
     },
 
     /**
@@ -1675,12 +1742,15 @@ var Body = new Class({
      */
     deltaAbsY: function ()
     {
-        return Math.abs(this._dy);
+        return (this._dy > 0) ? this._dy : -this._dy;
     },
 
     /**
      * The change in this Body's horizontal position from the previous step.
      * This value is set during the Body's update phase.
+     *
+     * As a Body can update multiple times per step this may not hold the final
+     * delta value for the Body. In this case, please see the `deltaXFinal` method.
      *
      * @method Phaser.Physics.Arcade.Body#deltaX
      * @since 3.0.0
@@ -1696,6 +1766,9 @@ var Body = new Class({
      * The change in this Body's vertical position from the previous step.
      * This value is set during the Body's update phase.
      *
+     * As a Body can update multiple times per step this may not hold the final
+     * delta value for the Body. In this case, please see the `deltaYFinal` method.
+     *
      * @method Phaser.Physics.Arcade.Body#deltaY
      * @since 3.0.0
      *
@@ -1704,6 +1777,48 @@ var Body = new Class({
     deltaY: function ()
     {
         return this._dy;
+    },
+
+    /**
+     * The change in this Body's horizontal position from the previous game update.
+     *
+     * This value is set during the `postUpdate` phase and takes into account the
+     * `deltaMax` and final position of the Body.
+     *
+     * Because this value is not calculated until `postUpdate`, you must listen for it
+     * during a Scene `POST_UPDATE` or `RENDER` event, and not in `update`, as it will
+     * not be calculated by that point. If you _do_ use these values in `update` they
+     * will represent the delta from the _previous_ game frame.
+     *
+     * @method Phaser.Physics.Arcade.Body#deltaXFinal
+     * @since 3.22.0
+     *
+     * @return {number} The final delta x value.
+     */
+    deltaXFinal: function ()
+    {
+        return this._tx;
+    },
+
+    /**
+     * The change in this Body's vertical position from the previous game update.
+     *
+     * This value is set during the `postUpdate` phase and takes into account the
+     * `deltaMax` and final position of the Body.
+     *
+     * Because this value is not calculated until `postUpdate`, you must listen for it
+     * during a Scene `POST_UPDATE` or `RENDER` event, and not in `update`, as it will
+     * not be calculated by that point. If you _do_ use these values in `update` they
+     * will represent the delta from the _previous_ game frame.
+     *
+     * @method Phaser.Physics.Arcade.Body#deltaYFinal
+     * @since 3.22.0
+     *
+     * @return {number} The final delta y value.
+     */
+    deltaYFinal: function ()
+    {
+        return this._ty;
     },
 
     /**
@@ -1720,20 +1835,129 @@ var Body = new Class({
     },
 
     /**
+     * Disables this Body and marks it for deletion by the simulation.
+     *
+     * @method Phaser.Physics.Arcade.Body#destroy
+     * @since 3.0.0
+     */
+    destroy: function ()
+    {
+        this.enable = false;
+
+        if (this.world)
+        {
+            this.world.pendingDestroy.set(this);
+        }
+    },
+
+    /**
+     * Draws this Body and its velocity, if enabled.
+     *
+     * @method Phaser.Physics.Arcade.Body#drawDebug
+     * @since 3.0.0
+     *
+     * @param {Phaser.GameObjects.Graphics} graphic - The Graphics object to draw on.
+     */
+    drawDebug: function (graphic)
+    {
+        var pos = this.position;
+
+        var x = pos.x + this.halfWidth;
+        var y = pos.y + this.halfHeight;
+
+        if (this.debugShowBody)
+        {
+            graphic.lineStyle(graphic.defaultStrokeWidth, this.debugBodyColor);
+
+            if (this.isCircle)
+            {
+                graphic.strokeCircle(x, y, this.width / 2);
+            }
+            else
+            {
+                //  Only draw the sides where checkCollision is true, similar to debugger in layer
+                if (this.checkCollision.up)
+                {
+                    graphic.lineBetween(pos.x, pos.y, pos.x + this.width, pos.y);
+                }
+
+                if (this.checkCollision.right)
+                {
+                    graphic.lineBetween(pos.x + this.width, pos.y, pos.x + this.width, pos.y + this.height);
+                }
+
+                if (this.checkCollision.down)
+                {
+                    graphic.lineBetween(pos.x, pos.y + this.height, pos.x + this.width, pos.y + this.height);
+                }
+
+                if (this.checkCollision.left)
+                {
+                    graphic.lineBetween(pos.x, pos.y, pos.x, pos.y + this.height);
+                }
+            }
+        }
+
+        if (this.debugShowVelocity)
+        {
+            graphic.lineStyle(graphic.defaultStrokeWidth, this.world.defaults.velocityDebugColor, 1);
+            graphic.lineBetween(x, y, x + this.velocity.x / 2, y + this.velocity.y / 2);
+        }
+    },
+
+    /**
+     * Whether this Body will be drawn to the debug display.
+     *
+     * @method Phaser.Physics.Arcade.Body#willDrawDebug
+     * @since 3.0.0
+     *
+     * @return {boolean} True if either `debugShowBody` or `debugShowVelocity` are enabled.
+     */
+    willDrawDebug: function ()
+    {
+        return (this.debugShowBody || this.debugShowVelocity);
+    },
+
+    /**
+     * Sets whether this Body should calculate its velocity based on its change in
+     * position every frame. The default, which is to not do this, means that you
+     * make this Body move by setting the velocity directly. However, if you are
+     * trying to move this Body via a Tween, or have it follow a Path, then you
+     * should enable this instead. This will allow it to still collide with other
+     * bodies, something that isn't possible if you're just changing its position directly.
+     *
+     * @method Phaser.Physics.Arcade.Body#setDirectControl
+     * @since 3.70.0
+     *
+     * @param {boolean} [value=true] - `true` if the Body calculate velocity based on changes in position, otherwise `false`.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setDirectControl: function (value)
+    {
+        if (value === undefined) { value = true; }
+
+        this.directControl = value;
+
+        return this;
+    },
+
+    /**
      * Sets whether this Body collides with the world boundary.
-     * 
-     * Optionally also sets the World Bounce values. If the `Body.worldBounce` is null, it's set to a new Vec2 first.
+     *
+     * Optionally also sets the World Bounce and `onWorldBounds` values.
      *
      * @method Phaser.Physics.Arcade.Body#setCollideWorldBounds
      * @since 3.0.0
      *
-     * @param {boolean} [value=true] - `true` if this body should collide with the world bounds, otherwise `false`.
-     * @param {number} [bounceX] - If given this will be replace the `worldBounce.x` value.
-     * @param {number} [bounceY] - If given this will be replace the `worldBounce.y` value.
+     * @param {boolean} [value=true] - `true` if the Body should collide with the world bounds, otherwise `false`.
+     * @param {number} [bounceX] - If given this replaces the Body's `worldBounce.x` value.
+     * @param {number} [bounceY] - If given this replaces the Body's `worldBounce.y` value.
+     * @param {boolean} [onWorldBounds] - If given this replaces the Body's `onWorldBounds` value.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
-    setCollideWorldBounds: function (value, bounceX, bounceY)
+    setCollideWorldBounds: function (value, bounceX, bounceY, onWorldBounds)
     {
         if (value === undefined) { value = true; }
 
@@ -1760,6 +1984,11 @@ var Body = new Class({
             }
         }
 
+        if (onWorldBounds !== undefined)
+        {
+            this.onWorldBounds = onWorldBounds;
+        }
+
         return this;
     },
 
@@ -1782,11 +2011,6 @@ var Body = new Class({
         y = this.velocity.y;
 
         this.speed = Math.sqrt(x * x + y * y);
-
-        if (this.speed > 0)
-        {
-            this.wake();
-        }
 
         return this;
     },
@@ -1840,6 +2064,40 @@ var Body = new Class({
     },
 
     /**
+     * Sets the Body's maximum horizontal velocity.
+     *
+     * @method Phaser.Physics.Arcade.Body#setMaxVelocityX
+     * @since 3.50.0
+     *
+     * @param {number} value - The maximum horizontal velocity, in pixels per second.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setMaxVelocityX: function (value)
+    {
+        this.maxVelocity.x = value;
+
+        return this;
+    },
+
+    /**
+     * Sets the Body's maximum vertical velocity.
+     *
+     * @method Phaser.Physics.Arcade.Body#setMaxVelocityY
+     * @since 3.50.0
+     *
+     * @param {number} value - The maximum vertical velocity, in pixels per second.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setMaxVelocityY: function (value)
+    {
+        this.maxVelocity.y = value;
+
+        return this;
+    },
+
+    /**
      * Sets the maximum speed the Body can move.
      *
      * @method Phaser.Physics.Arcade.Body#setMaxSpeed
@@ -1857,13 +2115,46 @@ var Body = new Class({
     },
 
     /**
+     * Sets the Slide Factor of this Body.
+     *
+     * The Slide Factor controls how much velocity is preserved when
+     * this Body is pushed by another Body.
+     *
+     * The default value is 1, which means that it will take on all
+     * velocity given in the push. You can adjust this value to control
+     * how much velocity is retained by this Body when the push ends.
+     *
+     * A value of 0, for example, will allow this Body to be pushed
+     * but then remain completely still after the push ends, such as
+     * you see in a game like Sokoban.
+     *
+     * Or you can set a mid-point, such as 0.25 which will allow it
+     * to keep 25% of the original velocity when the push ends. You
+     * can combine this with the `setDrag()` method to create deceleration.
+     *
+     * @method Phaser.Physics.Arcade.Body#setSlideFactor
+     * @since 3.70.0
+     *
+     * @param {number} x - The horizontal slide factor. A value between 0 and 1.
+     * @param {number} [y=x] - The vertical slide factor. A value between 0 and 1.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setSlideFactor: function (x, y)
+    {
+        this.slideFactor.set(x, y);
+
+        return this;
+    },
+
+    /**
      * Sets the Body's bounce.
      *
      * @method Phaser.Physics.Arcade.Body#setBounce
      * @since 3.0.0
      *
      * @param {number} x - The horizontal bounce, relative to 1.
-     * @param {number} y - The vertical bounce, relative to 1.
+     * @param {number} [y=x] - The vertical bounce, relative to 1.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
@@ -1886,7 +2177,9 @@ var Body = new Class({
      */
     setBounceX: function (value)
     {
-        return this.setBounce(value, this.bounce.y);
+        this.bounce.x = value;
+
+        return this;
     },
 
     /**
@@ -1901,382 +2194,9 @@ var Body = new Class({
      */
     setBounceY: function (value)
     {
-        return this.setBounce(this.bounce.x, value);
-    },
-
-    setRiding: function (body2, face)
-    {
-        this.snapTo = body2;
-        this.forcePosition = 10;
-
-        if (face === CONST.FACING_UP)
-        {
-            this.y = body2.bottom;
-        }
-        else if (face === CONST.FACING_DOWN)
-        {
-            this.bottom = body2.y;
-        }
+        this.bounce.y = value;
 
         return this;
-    },
-
-    setBlockedUp: function (collisionInfo, body2)
-    {
-        var blocked = this.blocked;
-
-        blocked.up = true;
-        blocked.none = false;
-
-        if (collisionInfo)
-        {
-            if (!body2)
-            {
-                ArrayAdd(this.blockers.up, collisionInfo);
-            }
-            else if (body2.rideable)
-            {
-                return this.setRiding(body2, CONST.FACING_UP);
-            }
-            else if (body2.isWorldBlockedUp())
-            {
-                this.setHardBlockedUp();
-
-                this.forcePosition = 6;
-
-                this.y = body2.bottom;
-            }
-
-            //  We don't reposition this body if it's already blocked on a face
-            if (this.forcePosition === 5 || this.isWorldBlockedUp() || this.isWorldBlockedDown())
-            {
-                return this;
-            }
-
-            if (body2 && !this.immovable && !collisionInfo.set && !this.snapTo)
-            {
-                // console.log(this.gameObject.name, 'setBlockedUp', body2.bottom);
-
-                this.snapTo = body2;
-
-                this.y = body2.bottom;
-
-                this.forcePosition = 1;
-
-                collisionInfo.set = true;
-            }
-
-            if (this.directControl)
-            {
-                this._cy = this.y;
-                this._cs = true;
-            }
-        }
-
-        return this;
-    },
-
-    setBlockedDown: function (collisionInfo, body2)
-    {
-        var blocked = this.blocked;
-
-        blocked.down = true;
-        blocked.none = false;
-
-        if (collisionInfo)
-        {
-            if (!body2)
-            {
-                ArrayAdd(this.blockers.down, collisionInfo);
-            }
-            else if (body2.rideable)
-            {
-                return this.setRiding(body2, CONST.FACING_DOWN);
-            }
-            else if (body2.isWorldBlockedDown())
-            {
-                this.setHardBlockedDown();
-
-                this.forcePosition = 7;
-
-                this.bottom = body2.y;
-            }
-
-            //  We don't reposition this body if it's already blocked on a face
-            if (this.forcePosition === 5 || this.isWorldBlockedUp() || this.isWorldBlockedDown())
-            {
-                return this;
-            }
-
-            if (body2 && !this.immovable && !collisionInfo.set && !this.snapTo)
-            {
-                // console.log(this.gameObject.name, 'setBlockedDown', body2.y);
-
-                this.snapTo = body2;
-
-                this.bottom = body2.y;
-
-                this.forcePosition = 2;
-
-                collisionInfo.set = true;
-            }
-
-            if (this.directControl)
-            {
-                this._cy = this.y;
-                this._cs = true;
-            }
-        }
-
-        return this;
-    },
-
-    setBlockedLeft: function (collisionInfo, body2)
-    {
-        var blocked = this.blocked;
-
-        blocked.left = true;
-        blocked.none = false;
-
-        if (collisionInfo)
-        {
-            if (!body2)
-            {
-                ArrayAdd(this.blockers.left, collisionInfo);
-            }
-            else if (body2.rideable)
-            {
-                return this.setRiding(body2, CONST.FACING_LEFT);
-            }
-            else if (body2.isWorldBlockedLeft())
-            {
-                this.setHardBlockedLeft();
-
-                this.forcePosition = 8;
-
-                this.x = body2.right;
-            }
-
-            //  We don't reposition this body if it's already blocked on a face
-            if (this.forcePosition === 5 || this.isWorldBlockedLeft() || this.isWorldBlockedRight())
-            {
-                return this;
-            }
-
-            if (body2 && !this.immovable && !collisionInfo.set && !this.snapTo)
-            {
-                // console.log(this.gameObject.name, 'setBlockedUp', body2.bottom);
-
-                this.snapTo = body2;
-
-                this.x = body2.right;
-
-                this.forcePosition = 3;
-
-                collisionInfo.set = true;
-            }
-
-            if (this.directControl)
-            {
-                this._cx = this.x;
-                this._cs = true;
-            }
-        }
-
-        return this;
-    },
-
-    setBlockedRight: function (collisionInfo, body2)
-    {
-        var blocked = this.blocked;
-
-        blocked.right = true;
-        blocked.none = false;
-
-        if (collisionInfo)
-        {
-            if (!body2)
-            {
-                ArrayAdd(this.blockers.right, collisionInfo);
-            }
-            else if (body2.rideable)
-            {
-                return this.setRiding(body2, CONST.FACING_RIGHT);
-            }
-            else if (body2.isWorldBlockedRight())
-            {
-                this.setHardBlockedRight();
-
-                this.forcePosition = 9;
-
-                this.right = body2.x;
-            }
-
-            //  We don't reposition this body if it's already blocked on a face
-            if (this.forcePosition === 5 || this.isWorldBlockedLeft() || this.isWorldBlockedRight())
-            {
-                return this;
-            }
-
-            if (body2 && !this.immovable && !collisionInfo.set && !this.snapTo)
-            {
-                // console.log(this.gameObject.name, 'setBlockedDown', body2.y);
-
-                this.snapTo = body2;
-
-                this.right = body2.x;
-
-                this.forcePosition = 4;
-
-                collisionInfo.set = true;
-            }
-
-            if (this.directControl)
-            {
-                this._cx = this.x;
-                this._cs = true;
-            }
-        }
-
-        return this;
-    },
-
-    moveX: function (amount)
-    {
-        var diff = amount;
-        var bounds = this.world.bounds;
-
-        if (this.collideWorldBounds)
-        {
-            var worldCollision = this.world.checkCollision;
-
-            if (amount < 0 && worldCollision.left && this.x + amount < bounds.x)
-            {
-                diff = amount - ((this.x + amount) - bounds.x);
-
-                if (diff !== 0)
-                {
-                    this.wake();
-                }
-            
-                this.setWorldBlockedLeft(true);
-
-                this.x += diff;
-
-                return diff;
-            }
-            else if (amount > 0 && worldCollision.right && this.right + amount > bounds.right)
-            {
-                diff = amount - ((this.right + amount) - bounds.right);
-
-                if (diff !== 0)
-                {
-                    this.wake();
-                }
-            
-                this.setWorldBlockedRight(true);
-
-                this.x += diff;
-
-                return diff;
-            }
-        }
-
-        if (amount < 0 && this.isBlockedLeft())
-        {
-            bounds = this.getBlocker(this.blockers.left);
-
-            if (bounds && this.x + amount < bounds.x)
-            {
-                diff = amount - ((this.x + amount) - bounds.x);
-            }
-        }
-        else if (amount > 0 && this.isBlockedRight())
-        {
-            bounds = this.getBlocker(this.blockers.right);
-
-            if (bounds && this.right + amount > bounds.right)
-            {
-                diff = amount - ((this.right + amount) - bounds.right);
-            }
-        }
-
-        if (diff !== 0)
-        {
-            this.wake();
-
-            this.x += diff;
-        }
-    },
-
-    moveY: function (amount)
-    {
-        var diff = amount;
-        var bounds = this.world.bounds;
-
-        if (this.collideWorldBounds)
-        {
-            var worldCollision = this.world.checkCollision;
-
-            if (amount < 0 && worldCollision.up && this.y + amount < bounds.y)
-            {
-                diff = amount - ((this.y + amount) - bounds.y);
-
-                if (diff !== 0)
-                {
-                    this.wake();
-                }
-            
-                this.setWorldBlockedUp(true);
-
-                this.y += diff;
-
-                return diff;
-            }
-            else if (amount > 0 && worldCollision.down && this.bottom + amount > bounds.bottom)
-            {
-                diff = amount - ((this.bottom + amount) - bounds.bottom);
-
-                if (diff !== 0)
-                {
-                    this.wake();
-                }
-            
-                this.setWorldBlockedDown(true);
-
-                this.y += diff;
-
-                return diff;
-            }
-        }
-
-        if (amount < 0 && this.isBlockedUp())
-        {
-            bounds = this.getBlocker(this.blockers.up);
-
-            if (bounds && this.y + amount < bounds.y)
-            {
-                diff = amount - ((this.y + amount) - bounds.y);
-            }
-        }
-        else if (amount > 0 && this.isBlockedDown())
-        {
-            bounds = this.getBlocker(this.blockers.down);
-
-            if (bounds && this.bottom + amount > bounds.bottom)
-            {
-                diff = amount - ((this.bottom + amount) - bounds.bottom);
-            }
-        }
-
-        if (diff !== 0)
-        {
-            this.wake();
-
-            this.y += diff;
-        }
-
-        return diff;
     },
 
     /**
@@ -2286,7 +2206,7 @@ var Body = new Class({
      * @since 3.0.0
      *
      * @param {number} x - The horizontal component, in pixels per second squared.
-     * @param {number} y - The vertical component, in pixels per second squared.
+     * @param {number} [y=x] - The vertical component, in pixels per second squared.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
@@ -2309,7 +2229,9 @@ var Body = new Class({
      */
     setAccelerationX: function (value)
     {
-        return this.setAcceleration(value, this.acceleration.y);
+        this.acceleration.x = value;
+
+        return this;
     },
 
     /**
@@ -2324,7 +2246,9 @@ var Body = new Class({
      */
     setAccelerationY: function (value)
     {
-        return this.setAcceleration(this.acceleration.x, value);
+        this.acceleration.y = value;
+
+        return this;
     },
 
     /**
@@ -2394,13 +2318,38 @@ var Body = new Class({
      * @since 3.0.0
      *
      * @param {number} x - The horizontal component, in pixels per second squared.
-     * @param {number} y - The vertical component, in pixels per second squared.
+     * @param {number} [y=x] - The vertical component, in pixels per second squared.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
     setDrag: function (x, y)
     {
         this.drag.set(x, y);
+
+        return this;
+    },
+
+    /**
+     * If this Body is using `drag` for deceleration this property controls how the drag is applied.
+     * If set to `true` drag will use a damping effect rather than a linear approach. If you are
+     * creating a game where the Body moves freely at any angle (i.e. like the way the ship moves in
+     * the game Asteroids) then you will get a far smoother and more visually correct deceleration
+     * by using damping, avoiding the axis-drift that is prone with linear deceleration.
+     *
+     * If you enable this property then you should use far smaller `drag` values than with linear, as
+     * they are used as a multiplier on the velocity. Values such as 0.95 will give a nice slow
+     * deceleration, where-as smaller values, such as 0.5 will stop an object almost immediately.
+     *
+     * @method Phaser.Physics.Arcade.Body#setDamping
+     * @since 3.50.0
+     *
+     * @param {boolean} value - `true` to use damping, or `false` to use drag.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setDamping: function (value)
+    {
+        this.useDamping = value;
 
         return this;
     },
@@ -2417,7 +2366,9 @@ var Body = new Class({
      */
     setDragX: function (value)
     {
-        return this.setDrag(value, this.drag.y);
+        this.drag.x = value;
+
+        return this;
     },
 
     /**
@@ -2432,7 +2383,9 @@ var Body = new Class({
      */
     setDragY: function (value)
     {
-        return this.setDrag(this.drag.x, value);
+        this.drag.y = value;
+
+        return this;
     },
 
     /**
@@ -2442,7 +2395,7 @@ var Body = new Class({
      * @since 3.0.0
      *
      * @param {number} x - The horizontal component, in pixels per second squared.
-     * @param {number} y - The vertical component, in pixels per second squared.
+     * @param {number} [y=x] - The vertical component, in pixels per second squared.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
@@ -2465,7 +2418,9 @@ var Body = new Class({
      */
     setGravityX: function (value)
     {
-        return this.setGravity(value, this.gravity.y);
+        this.gravity.x = value;
+
+        return this;
     },
 
     /**
@@ -2480,7 +2435,9 @@ var Body = new Class({
      */
     setGravityY: function (value)
     {
-        return this.setGravity(this.gravity.x, value);
+        this.gravity.y = value;
+
+        return this;
     },
 
     /**
@@ -2490,7 +2447,7 @@ var Body = new Class({
      * @since 3.0.0
      *
      * @param {number} x - The horizontal component, relative to 1.
-     * @param {number} y - The vertical component, relative to 1.
+     * @param {number} [y=x] - The vertical component, relative to 1.
      *
      * @return {Phaser.Physics.Arcade.Body} This Body object.
      */
@@ -2513,7 +2470,9 @@ var Body = new Class({
      */
     setFrictionX: function (value)
     {
-        this.setFriction(value, this.friction.y);
+        this.friction.x = value;
+
+        return this;
     },
 
     /**
@@ -2528,7 +2487,9 @@ var Body = new Class({
      */
     setFrictionY: function (value)
     {
-        this.setFriction(this.friction.x, value);
+        this.friction.y = value;
+
+        return this;
     },
 
     /**
@@ -2544,11 +2505,6 @@ var Body = new Class({
     setAngularVelocity: function (value)
     {
         this.angularVelocity = value;
-
-        if (value !== 0)
-        {
-            this.wake();
-        }
 
         return this;
     },
@@ -2567,11 +2523,6 @@ var Body = new Class({
     {
         this.angularAcceleration = value;
 
-        if (value !== 0)
-        {
-            this.wake();
-        }
-
         return this;
     },
 
@@ -2588,6 +2539,23 @@ var Body = new Class({
     setAngularDrag: function (value)
     {
         this.angularDrag = value;
+
+        return this;
+    },
+
+    /**
+     * Sets the Body's mass.
+     *
+     * @method Phaser.Physics.Arcade.Body#setMass
+     * @since 3.0.0
+     *
+     * @param {number} value - The mass value, relative to 1.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setMass: function (value)
+    {
+        this.mass = value;
 
         return this;
     },
@@ -2611,36 +2579,103 @@ var Body = new Class({
         return this;
     },
 
-    setDirectControl: function (value)
+    /**
+     * Sets the Body's `enable` property.
+     *
+     * @method Phaser.Physics.Arcade.Body#setEnable
+     * @since 3.15.0
+     *
+     * @param {boolean} [value=true] - The value to assign to `enable`.
+     *
+     * @return {Phaser.Physics.Arcade.Body} This Body object.
+     */
+    setEnable: function (value)
     {
         if (value === undefined) { value = true; }
 
-        if (value)
-        {
-            this.directControl = true;
-            // this.canSleep = false;
-            this.maxSpeed = 2000;
-        }
-        else
-        {
-            this.directControl = false;
-            // this.canSleep = true;
-        }
-
-        return this;
-    },
-
-    setMovingPlatform: function ()
-    {
-        this.immovable = true;
-        this.rideable = true;
-        this.moves = false;
+        this.enable = value;
 
         return this;
     },
 
     /**
-     * The Body's horizontal position (left edge).
+     * This is an internal handler, called by the `ProcessX` function as part
+     * of the collision step. You should almost never call this directly.
+     *
+     * @method Phaser.Physics.Arcade.Body#processX
+     * @since 3.50.0
+     *
+     * @param {number} x - The amount to add to the Body position.
+     * @param {number} [vx] - The amount to add to the Body velocity.
+     * @param {boolean} [left] - Set the blocked.left value?
+     * @param {boolean} [right] - Set the blocked.right value?
+     */
+    processX: function (x, vx, left, right)
+    {
+        this.x += x;
+
+        this.updateCenter();
+
+        if (vx !== null)
+        {
+            this.velocity.x = vx * this.slideFactor.x;
+        }
+
+        var blocked = this.blocked;
+
+        if (left)
+        {
+            blocked.left = true;
+            blocked.none = false;
+        }
+
+        if (right)
+        {
+            blocked.right = true;
+            blocked.none = false;
+        }
+    },
+
+    /**
+     * This is an internal handler, called by the `ProcessY` function as part
+     * of the collision step. You should almost never call this directly.
+     *
+     * @method Phaser.Physics.Arcade.Body#processY
+     * @since 3.50.0
+     *
+     * @param {number} y - The amount to add to the Body position.
+     * @param {number} [vy] - The amount to add to the Body velocity.
+     * @param {boolean} [up] - Set the blocked.up value?
+     * @param {boolean} [down] - Set the blocked.down value?
+     */
+    processY: function (y, vy, up, down)
+    {
+        this.y += y;
+
+        this.updateCenter();
+
+        if (vy !== null)
+        {
+            this.velocity.y = vy * this.slideFactor.y;
+        }
+
+        var blocked = this.blocked;
+
+        if (up)
+        {
+            blocked.up = true;
+            blocked.none = false;
+        }
+
+        if (down)
+        {
+            blocked.down = true;
+            blocked.none = false;
+        }
+    },
+
+    /**
+     * The Bodys horizontal position (left edge).
      *
      * @name Phaser.Physics.Arcade.Body#x
      * @type {number}
@@ -2661,7 +2696,7 @@ var Body = new Class({
     },
 
     /**
-     * The Body's vertical position (top edge).
+     * The Bodys vertical position (top edge).
      *
      * @name Phaser.Physics.Arcade.Body#y
      * @type {number}
@@ -2682,7 +2717,7 @@ var Body = new Class({
     },
 
     /**
-     * The left edge of the Body's boundary. Identical to x.
+     * The left edge of the Body. Identical to x.
      *
      * @name Phaser.Physics.Arcade.Body#left
      * @type {number}
@@ -2694,20 +2729,16 @@ var Body = new Class({
         get: function ()
         {
             return this.position.x;
-        },
-
-        set: function (value)
-        {
-            this.position.x = value;
         }
 
     },
 
     /**
-     * The right edge of the Body's boundary.
+     * The right edge of the Body.
      *
      * @name Phaser.Physics.Arcade.Body#right
      * @type {number}
+     * @readonly
      * @since 3.0.0
      */
     right: {
@@ -2715,17 +2746,12 @@ var Body = new Class({
         get: function ()
         {
             return this.position.x + this.width;
-        },
-
-        set: function (value)
-        {
-            this.position.x = value - this.width;
         }
 
     },
 
     /**
-     * The top edge of the Body's boundary. Identical to y.
+     * The top edge of the Body. Identical to y.
      *
      * @name Phaser.Physics.Arcade.Body#top
      * @type {number}
@@ -2737,20 +2763,16 @@ var Body = new Class({
         get: function ()
         {
             return this.position.y;
-        },
-
-        set: function (value)
-        {
-            this.position.y = value;
         }
 
     },
 
     /**
-     * The bottom edge of this Body's boundary.
+     * The bottom edge of this Body.
      *
      * @name Phaser.Physics.Arcade.Body#bottom
      * @type {number}
+     * @readonly
      * @since 3.0.0
      */
     bottom: {
@@ -2758,55 +2780,6 @@ var Body = new Class({
         get: function ()
         {
             return this.position.y + this.height;
-        },
-
-        set: function (value)
-        {
-            this.position.y = value - this.height;
-        }
-
-    },
-
-    /**
-     * The horizontal position of the Body when under direct control.
-     * Setting this causes the current velocity to change.
-     *
-     * @name Phaser.Physics.Arcade.Body#directX
-     * @type {number}
-     * @since 3.17.0
-     */
-    directX: {
-
-        get: function ()
-        {
-            return this._cx;
-        },
-
-        set: function (value)
-        {
-            this.setDirectPosition(value, this._cy);
-        }
-
-    },
-
-    /**
-     * The vertical position of the Body when under direct control.
-     * Setting this causes the current velocity to change.
-     *
-     * @name Phaser.Physics.Arcade.Body#directY
-     * @type {number}
-     * @since 3.17.0
-     */
-    directY: {
-
-        get: function ()
-        {
-            return this._cy;
-        },
-
-        set: function (value)
-        {
-            this.setDirectPosition(this._cx, value);
         }
 
     }

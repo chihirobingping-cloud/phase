@@ -1,7 +1,7 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var GetAspectRatio = require('./GetAspectRatio');
@@ -10,7 +10,7 @@ var GetAspectRatio = require('./GetAspectRatio');
  * Adjusts the target rectangle, changing its width, height and position,
  * so that it fits inside the area of the source rectangle, while maintaining its original
  * aspect ratio.
- * 
+ *
  * Unlike the `FitOutside` function, there may be some space inside the source area not covered.
  *
  * @function Phaser.Geom.Rectangle.FitInside
@@ -19,7 +19,7 @@ var GetAspectRatio = require('./GetAspectRatio');
  * @generic {Phaser.Geom.Rectangle} O - [target,$return]
  *
  * @param {Phaser.Geom.Rectangle} target - The target rectangle to adjust.
- * @param {Phaser.Geom.Rectangle} source - The source rectangle to envlope the target in.
+ * @param {Phaser.Geom.Rectangle} source - The source rectangle to envelop the target in.
  *
  * @return {Phaser.Geom.Rectangle} The modified target rectangle instance.
  */

@@ -1,12 +1,12 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 /**
  * Creates a new Interactive Object.
- * 
+ *
  * This is called automatically by the Input Manager when you enable a Game Object for input.
  *
  * The resulting Interactive Object is mapped to the Game Object's `input` property.
@@ -16,9 +16,9 @@
  *
  * @param {Phaser.GameObjects.GameObject} gameObject - The Game Object to which this Interactive Object is bound.
  * @param {any} hitArea - The hit area for this Interactive Object. Typically a geometry shape, like a Rectangle or Circle.
- * @param {Phaser.Input.Types.HitAreaCallback} hitAreaCallback - The 'contains' check callback that the hit area shape will use for all hit tests.
+ * @param {Phaser.Types.Input.HitAreaCallback} hitAreaCallback - The 'contains' check callback that the hit area shape will use for all hit tests.
  *
- * @return {Phaser.Input.Types.InteractiveObject} The new Interactive Object.
+ * @return {Phaser.Types.Input.InteractiveObject} The new Interactive Object.
  */
 var CreateInteractiveObject = function (gameObject, hitArea, hitAreaCallback)
 {
@@ -37,6 +37,7 @@ var CreateInteractiveObject = function (gameObject, hitArea, hitAreaCallback)
 
         hitArea: hitArea,
         hitAreaCallback: hitAreaCallback,
+        hitAreaDebug: null,
 
         //  Has the dev specified their own shape, or is this bound to the texture size?
         customHitArea: false,
@@ -51,6 +52,9 @@ var CreateInteractiveObject = function (gameObject, hitArea, hitAreaCallback)
 
         dragStartX: 0,
         dragStartY: 0,
+        dragStartXGlobal: 0,
+        dragStartYGlobal: 0,
+        dragStartCamera: null,
 
         dragX: 0,
         dragY: 0

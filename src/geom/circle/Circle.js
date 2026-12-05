@@ -1,13 +1,14 @@
 /**
- * @author       Richard Davey <rich@photonstorm.com>
- * @copyright    2019 Photon Storm Ltd.
- * @license      {@link https://github.com/photonstorm/phaser/blob/master/license.txt|MIT License}
+ * @author       Richard Davey <rich@phaser.io>
+ * @copyright    2013-2024 Phaser Studio Inc.
+ * @license      {@link https://opensource.org/licenses/MIT|MIT License}
  */
 
 var Class = require('../../utils/Class');
 var Contains = require('./Contains');
 var GetPoint = require('./GetPoint');
 var GetPoints = require('./GetPoints');
+var GEOM_CONST = require('../const');
 var Random = require('./Random');
 
 /**
@@ -36,6 +37,17 @@ var Circle = new Class({
         if (x === undefined) { x = 0; }
         if (y === undefined) { y = 0; }
         if (radius === undefined) { radius = 0; }
+
+        /**
+         * The geometry constant type of this object: `GEOM_CONST.CIRCLE`.
+         * Used for fast type comparisons.
+         *
+         * @name Phaser.Geom.Circle#type
+         * @type {number}
+         * @readonly
+         * @since 3.19.0
+         */
+        this.type = GEOM_CONST.CIRCLE;
 
         /**
          * The x position of the center of the circle.
@@ -123,7 +135,7 @@ var Circle = new Class({
      *
      * @generic {Phaser.Geom.Point[]} O - [output,$return]
      *
-     * @param {integer} quantity - The amount of points to return. If a falsey value the quantity will be derived from the `stepRate` instead.
+     * @param {number} quantity - The amount of points to return. If a falsey value the quantity will be derived from the `stepRate` instead.
      * @param {number} [stepRate] - Sets the quantity by getting the circumference of the circle and dividing it by the stepRate.
      * @param {(array|Phaser.Geom.Point[])} [output] - An array to insert the points in to. If not provided a new array will be created.
      *
@@ -161,7 +173,7 @@ var Circle = new Class({
      * @param {number} [y=0] - The y position of the center of the circle.
      * @param {number} [radius=0] - The radius of the circle.
      *
-     * @return {Phaser.Geom.Circle} This Circle object.
+     * @return {this} This Circle object.
      */
     setTo: function (x, y, radius)
     {
@@ -180,7 +192,7 @@ var Circle = new Class({
      * @method Phaser.Geom.Circle#setEmpty
      * @since 3.0.0
      *
-     * @return {Phaser.Geom.Circle} This Circle object.
+     * @return {this} This Circle object.
      */
     setEmpty: function ()
     {
@@ -199,7 +211,7 @@ var Circle = new Class({
      * @param {number} [x=0] - The x position of the center of the circle.
      * @param {number} [y=0] - The y position of the center of the circle.
      *
-     * @return {Phaser.Geom.Circle} This Circle object.
+     * @return {this} This Circle object.
      */
     setPosition: function (x, y)
     {
